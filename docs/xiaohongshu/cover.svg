@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440" role="img" aria-label="WorkBuddy 每日自动签到 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#070d1a"/>
+      <stop offset="0.5" stop-color="#0f2557"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.92" cy="0.08" r="0.55">
+      <stop offset="0" stop-color="#60a5fa" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.05" cy="0.92" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.97"/>
+      <stop offset="1" stop-color="#e8f1ff" stop-opacity="0.94"/>
+    </linearGradient>
+    <linearGradient id="chipG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="26" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+    <pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#bfdbfe" fill-opacity="0.14"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="1080" height="1440" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1080" height="1440" fill="url(#glowA)"/>
+  <rect x="0" y="0" width="1080" height="1440" fill="url(#glowB)"/>
+  <rect x="0" y="720" width="1080" height="720" fill="url(#dots)"/>
+
+  <!-- decorative rings -->
+  <g fill="none" stroke="#93c5fd" stroke-opacity="0.16" stroke-width="2">
+    <circle cx="980" cy="120" r="270"/>
+    <circle cx="980" cy="120" r="205"/>
+    <circle cx="980" cy="120" r="140"/>
+  </g>
+
+  <!-- top pill -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <rect x="80" y="86" width="360" height="64" rx="32" fill="url(#chipG)" stroke="#93c5fd" stroke-opacity="0.5"/>
+    <circle cx="118" cy="118" r="9" fill="#4ade80"/>
+    <text x="142" y="129" font-size="28" fill="#dbeafe" letter-spacing="1">开源 · Python 零依赖</text>
+  </g>
+
+  <!-- title -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <text x="76" y="296" font-size="102" font-weight="800" fill="#ffffff" letter-spacing="1">WorkBuddy</text>
+    <text x="76" y="428" font-size="110" font-weight="800" fill="#ffffff" letter-spacing="4">每日自动签到</text>
+    <path d="M 78 458 L 706 458" stroke="#60a5fa" stroke-width="8" stroke-linecap="round" stroke-opacity="0.85"/>
+    <text x="80" y="536" font-size="38" fill="#bfdbfe">每天 05:00 云端自动跑，积分不再忘</text>
+  </g>
+
+  <!-- mock check-in card -->
+  <g filter="url(#soft)">
+    <rect x="72" y="600" width="936" height="330" rx="36" fill="url(#cardG)"/>
+  </g>
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <text x="128" y="676" font-size="30" font-weight="700" fill="#64748b" letter-spacing="2">每日签到</text>
+    <text x="124" y="790" font-size="110" font-weight="800" fill="#0f172a">05:00</text>
+    <text x="130" y="852" font-size="30" fill="#475569">云端定时任务 · 无人值守</text>
+
+    <g transform="translate(654 656)">
+      <circle cx="98" cy="98" r="98" fill="#dcfce7"/>
+      <circle cx="98" cy="98" r="74" fill="#22c55e"/>
+      <path d="M 62 100 L 88 126 L 138 72" fill="none" stroke="#052e16" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="752" y="908" text-anchor="middle" font-size="30" font-weight="700" fill="#15803d">今日已签到</text>
+  </g>
+
+  <!-- feature chips -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="31" fill="#e2e8ff">
+    <g>
+      <rect x="72" y="990" width="936" height="86" rx="24" fill="url(#chipG)" stroke="#93c5fd" stroke-opacity="0.32"/>
+      <circle cx="122" cy="1033" r="8" fill="#60a5fa"/>
+      <text x="152" y="1044">零依赖：纯 Python 标准库，不用装环境</text>
+    </g>
+    <g>
+      <rect x="72" y="1094" width="936" height="86" rx="24" fill="url(#chipG)" stroke="#93c5fd" stroke-opacity="0.32"/>
+      <circle cx="122" cy="1137" r="8" fill="#60a5fa"/>
+      <text x="152" y="1148">自动续期：令牌到期前刷新并写回任务提示词</text>
+    </g>
+    <g>
+      <rect x="72" y="1198" width="936" height="86" rx="24" fill="url(#chipG)" stroke="#93c5fd" stroke-opacity="0.32"/>
+      <circle cx="122" cy="1241" r="8" fill="#60a5fa"/>
+      <text x="152" y="1252">安全：仓库里没有令牌，也没有个人信息</text>
+    </g>
+  </g>
+
+  <!-- footer -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <rect x="72" y="1318" width="936" height="76" rx="38" fill="#0b1220" fill-opacity="0.55" stroke="#60a5fa" stroke-opacity="0.35"/>
+    <text x="540" y="1367" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="27" fill="#bfdbfe">github.com/kumoyasumi/workbuddy-checkin</text>
+  </g>
+</svg>
