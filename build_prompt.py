@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Rebuild the check-in task prompt (Library-first, GitHub-fallback flavour).
+"""Rebuild the check-in task prompt (GitHub bootstrap flavour).
 
 Usage:
-    python3 build_prompt.py <session.json> [--dry] [--publish] [out-prompt]
-
---publish uploads a code-only zip of this project into the user's WorkBuddy
-Library and bakes the returned node id into the prompt; every run then pulls
-the archive from the Library and falls back to GitHub if that fails. The node
-id is cached next to the session file as lib_node.txt and reused on later
-builds (replace it in place); without it the prompt is GitHub-only.
+    python3 build_prompt.py <session.json> [--dry] [out-prompt]
 
 What it does:
   1. reads accessToken + refreshToken from the session file
@@ -61,9 +55,8 @@ def fmt(ts):
 def main():
     argv = [a for a in sys.argv[1:] if not a.startswith("--")]
     dry = "--dry" in sys.argv
-    publish = "--publish" in sys.argv
     if not argv:
-        die("usage: build_prompt.py <session.json> [--dry] [--publish] [out-prompt]")
+        die("usage: build_prompt.py <session.json> [--dry] [out-prompt]")
     info_path = argv[0]
     out_prompt = argv[1] if len(argv) > 1 else PROMPT
 
@@ -137,41 +130,6 @@ def main():
                       lambda m: 'EMBEDDED_TASK_ID = "%s"' % task_id, boot, count=1)
     if n != 1:
         die("could not inject task id into bootstrap copy")
-    node_file = os.path.join(os.path.dirname(os.path.abspath(info_path)),
-                             "lib_node.txt")
-    node_id = os.environ.get("WB_LIB_NODE_ID", "").strip()
-    if not node_id and os.path.isfile(node_file):
-        try:
-            node_id = open(node_file, "r", encoding="ascii").read().strip()
-        except Exception:
-            node_id = ""
-    if publish and not dry:
-        sys.path.insert(0, HERE)
-        import wb_lib
-        try:
-            node_id, zsize = wb_lib.publish_project(
-                access, project_dir=HERE, node_id=node_id or None)
-            with open(node_file, "w", encoding="ascii") as f:
-                f.write(node_id + "\n")
-            os.chmod(node_file, 0o600)
-            print("[BUILD] library  : uploaded %d bytes -> node %s"
-                  % (zsize, node_id))
-        except Exception as e:  # noqa: BLE001
-            die("library publish failed: %s" % str(e)[:160])
-    elif publish:
-        print("[BUILD] library  : skipped (dry)")
-    if node_id and not re.match(r"^[A-Za-z0-9_-]+$", node_id):
-        die("library node id has unexpected characters: %r" % node_id)
-    mn = re.search(r'EMBEDDED_LIB_NODE_ID = "([^"]*)"', boot)
-    if not mn:
-        die("could not locate EMBEDDED_LIB_NODE_ID in bootstrap.py")
-    if mn.group(1):
-        die("bootstrap.py on disk still carries a library node id - blank it")
-    boot, n = re.subn(r'EMBEDDED_LIB_NODE_ID = "[^"]*"',
-                      lambda m: 'EMBEDDED_LIB_NODE_ID = "%s"' % node_id,
-                      boot, count=1)
-    if n != 1:
-        die("could not inject library node id into bootstrap copy")
     if sum(1 for ch in boot if ord(ch) > 127):
         die("bootstrap.py contains non-ASCII chars - refusing to ship")
 
@@ -207,8 +165,6 @@ def main():
     print("[BUILD] prompt   : %s (%d bytes)" % (out_prompt, len(prompt.encode())))
     print("[BUILD] refresh embedded: %s" % ("yes" if refresh else "no"))
     print("[BUILD] task id embedded: %s" % (task_id or "(none: write-back off)"))
-    print("[BUILD] library node: %s"
-          % (node_id or "(none: GitHub only)"))
 
 
 if __name__ == "__main__":

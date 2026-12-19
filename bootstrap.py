@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Scheduled-task bootstrap: pull the project zip (Library first, GitHub fallback).
+"""Scheduled-task bootstrap: pull the project zip from GitHub.
 
 The task prompt is the ONLY persistent holder of the credential; the
 public GitHub repo holds code only. Runs in a fresh sandbox on every
@@ -11,16 +11,12 @@ scheduled run:
   3. make sure accessToken is usable (refresh it first when it is about
      to expire, and write the rotated pair back into the task prompt;
      the write-back is retried with backoff)
-  4. fetch the code-only project zip: the user's WorkBuddy Library node
-     when LIB_NODE_ID is configured, otherwise (or on any failure) GitHub;
-     unzip into WORK_DIR
+  4. fetch the code-only project zip from GitHub, unzip into WORK_DIR
   5. write session.json (0600) from the settled pair
   6. run checkin.py and propagate its exit code
 
 Environment:
   WB_TASK_ID        scheduled task id (needed for prompt write-back)
-  WB_LIB_NODE_ID    Library node holding the project zip (empty = GitHub only)
-  WB_LIB_HOST       Library host, default https://www.workbuddy.cn
   WB_GH_REPO        GitHub repo, default <owner>/workbuddy-checkin
   WB_GH_REF         branch/tag to fetch, default main
   WB_WORK_DIR       working directory, default /root/.workbuddy-checkin
@@ -48,9 +44,6 @@ import zipfile
 # is generated; blank in the repo on disk.
 EMBEDDED_AUTH_B64 = ""
 EMBEDDED_TASK_ID = ""
-EMBEDDED_LIB_NODE_ID = ""
-LIB_HOST = os.environ.get("WB_LIB_HOST") or "https://www.workbuddy.cn"
-LIB_NODE_ID = (os.environ.get("WB_LIB_NODE_ID") or EMBEDDED_LIB_NODE_ID).strip()
 GH_REPO = os.environ.get("WB_GH_REPO") or "kumoyasumi/workbuddy-checkin"
 GH_REF = os.environ.get("WB_GH_REF") or "main"
 GH_HOST = os.environ.get("WB_GH_HOST") or "https://codeload.github.com"
@@ -216,34 +209,6 @@ def sync_prompt(access, refresh, attempts=None, delays=None):
     return False
 
 
-def fetch_zip_library(access):
-    """Download the project zip from the user's Library node."""
-    body = json.dumps({"nodeId": LIB_NODE_ID}).encode()
-    req = urllib.request.Request(
-        LIB_HOST.rstrip("/") + "/space/api/agent/v1/get-drive-file",
-        data=body, method="POST",
-        headers={"Authorization": "Bearer " + access,
-                 "Content-Type": "application/json",
-                 "Accept": "application/json", "User-Agent": UA})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            out = json.loads(r.read().decode("utf-8", "replace"))
-    except urllib.error.HTTPError as e:
-        raise RuntimeError("get-drive-file HTTP %d" % e.code)
-    if out.get("code") not in (0, "0"):
-        raise RuntimeError("get-drive-file code=%s msg=%s"
-                           % (out.get("code"), str(out.get("msg"))[:120]))
-    url = str((out.get("data") or {}).get("downloadUrl") or "").strip()
-    if not url:
-        raise RuntimeError("no downloadUrl")
-    req2 = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req2, timeout=60) as r:
-        data = r.read()
-    if len(data) < 100 or data[:2] != b"PK":
-        raise RuntimeError("not a zip (%d bytes)" % len(data))
-    return data
-
-
 def fetch_zip():
     """Download the repo zip (a branch or tag archive) from GitHub."""
     url = "%s/%s/zip/refs/heads/%s" % (GH_HOST.rstrip("/"), GH_REPO, GH_REF)
@@ -339,7 +304,7 @@ def patch_session(at, rt, domain):
 
 def main():
     log("=" * 58)
-    log("WorkBuddy check-in bootstrap (Library first, GitHub fallback)  %s"
+    log("WorkBuddy check-in bootstrap (GitHub)  %s"
         % time.strftime("%Y-%m-%d %H:%M:%S"))
     log("=" * 58)
     at, rt, domain = load_embedded()
@@ -363,37 +328,24 @@ def main():
                                     time.localtime(int(ac.get("exp") or 0))))
                 sync_prompt(at, rt)
 
-    # ---- download the project archive: Library first, GitHub fallback -----
-    data = None
-    source = ""
-    if LIB_NODE_ID:
-        log("[BOOT] fetching project archive from Library ...")
-        try:
-            data = fetch_zip_library(at)
-            source = "Library"
-        except Exception as e:  # noqa: BLE001
-            log("[BOOT] Library download failed: %s" % str(e)[:140])
-            log("[BOOT] falling back to GitHub ...")
-    if data is None:
-        log("[BOOT] fetching project archive from GitHub ...")
-        try:
-            data = fetch_zip()
-            source = "GitHub"
-        except urllib.error.HTTPError as e:
-            code = EXIT_AUTH if e.code in (401, 403) else EXIT_NETWORK
-            log("[BOOT] download failed: HTTP %d" % e.code)
-            return code
-        except Exception as e:  # noqa: BLE001
-            log("[BOOT] download failed: %s" % str(e)[:140])
-            return EXIT_NETWORK
+    # ---- download the project archive -------------------------------------
+    log("[BOOT] fetching project archive from GitHub ...")
+    try:
+        data = fetch_zip()
+    except urllib.error.HTTPError as e:
+        code = EXIT_AUTH if e.code in (401, 403) else EXIT_NETWORK
+        log("[BOOT] download failed: HTTP %d" % e.code)
+        return code
+    except Exception as e:  # noqa: BLE001
+        log("[BOOT] download failed: %s" % str(e)[:140])
+        return EXIT_NETWORK
 
     try:
         script = extract(data)
     except Exception as e:  # noqa: BLE001
         log("[BOOT] unzip failed: %s" % str(e)[:140])
         return EXIT_NETWORK
-    log("[BOOT] archive %d bytes from %s unpacked -> %s"
-        % (len(data), source, WORK_DIR))
+    log("[BOOT] archive %d bytes unpacked -> %s" % (len(data), WORK_DIR))
 
     kept_at = patch_session(at, rt, domain)
     log("[BOOT] session armed with %s...%s" % (kept_at[:4], kept_at[-4:]))

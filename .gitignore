@@ -7,8 +7,6 @@ token.txt
 
 # generated prompt with the embedded token (the template itself stays tracked)
 task-prompt.txt
-# local Library node id cache written by build_prompt.py --publish
-lib_node.txt
 *.zip
 
 # python

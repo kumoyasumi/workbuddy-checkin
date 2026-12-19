@@ -45,10 +45,10 @@
       <text x="106" y="29" text-anchor="middle">每天 05:00 自动签到</text>
     </g>
     <g transform="translate(292 190)">
-      <rect x="0" y="0" width="240" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
-      <text x="120" y="29" text-anchor="middle" font-size="17">资料库优先 · GitHub 兜底</text>
+      <rect x="0" y="0" width="212" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
+      <text x="106" y="29" text-anchor="middle">从 GitHub 拉取代码</text>
     </g>
-    <g transform="translate(548 190)">
+    <g transform="translate(520 190)">
       <rect x="0" y="0" width="250" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
       <text x="125" y="29" text-anchor="middle">短信登录一次，长期有效</text>
     </g>
