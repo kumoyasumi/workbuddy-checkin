@@ -78,6 +78,10 @@ Rules:
    Never attempt to recover or print a full token or any part of session.json.
 5. Only run this script. Do not call other check-in scripts or files found in
    skill directories.
+6. After check-in the script also advances Buddy travel (the [TRAVEL] lines): it
+   claims the travel gift when the buddy has arrived, then sends the same buddy
+   out again. Travel is best effort - a travel problem is logged only and never
+   changes the exit code.
 
 If AUTH_FAIL or CONFIG_ERROR: tell the user the token expired (current expiry __EXPIRY__)
 and that they must SMS re-login via wb_login.py (send/verify), then rebuild and

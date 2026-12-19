@@ -19,6 +19,7 @@
 - **不用桌面客户端**：短信登录一次，换到云端定时任务天天自动跑。
 - **令牌自动续期**：accessToken 临期自动用 refreshToken 刷新，并把轮换后的新令牌写回任务提示词，不用反复登录。
 - **仓库不含任何密钥**：令牌只存在于任务提示词（唯一持久副本）和运行时沙箱内 0600 的 `session.json`。
+- **顺手做猫猫旅行**：签到后自动结算成长计划「猫猫旅行」——到达就领积分礼物，领完再把当前选中的 Buddy 派出去；每天一趟，失败只记日志，`WB_TRAVEL=0` 可关闭。
 - **沙箱漂移自愈**：每次运行从 GitHub 拉最新代码；写回失败有三层兜底（本轮重试 / 下次补写 / 手动重放 `resync.py`）。
 
 ## 运行流程
@@ -55,7 +56,7 @@ WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json 
 
 | 文件 | 作用 |
 |---|---|
-| `checkin.py` | 签到主程序：查状态 → 需要时领取 → 复核；到期前自动续期并回写任务提示词 |
+| `checkin.py` | 签到主程序：查状态 → 需要时领取 → 复核 → 猫猫旅行（到达领奖 / 空闲派出）；到期前自动续期并回写任务提示词 |
 | `bootstrap.py` | 任务提示词内嵌的引导脚本：解码提示词里的令牌 → 必要时续期/回写 → 从 GitHub 下载代码 → 写 `session.json` → 跑 `checkin.py` |
 | `resync.py` | 写回失败后的独立重放脚本（幂等），读 `session.json` 重试写回提示词 |
 | `wb_login.py` | 短信登录工具：`send` 要验证码、`verify` 换令牌、`status` 查看会话 |
@@ -93,6 +94,9 @@ checkin.py
      刷新会轮换 RT（旧 RT 立即失效）-> 写 session.json
      -> sync_with_retry 写回任务提示词（新 AT/RT + 指纹）
   8. 查今日状态；已签则结束；否则领取并复核
+  9. 猫猫旅行（默认开启，只处理当前选中的那只）：arrived 先领礼物，
+     回到 idle 且未达每日上限则派出，traveling 只记剩余时间；
+     任何失败只记日志、不影响退出码；WB_TRAVEL=0 关闭
 ```
 
 续期接口：`POST https://www.workbuddy.cn/v2/plugin/auth/token/refresh`，头 `X-Refresh-Token`、`X-Auth-Refresh-Source: plugin`。
@@ -113,6 +117,7 @@ checkin.py
 python3 checkin.py
 python3 checkin.py --dry-run     # 只查不领
 python3 checkin.py --verbose     # 打印接口原始响应（令牌掩码）
+WB_TRAVEL=0 python3 checkin.py   # 关闭猫猫旅行，只签到
 
 # 查看 / 重建登录会话
 python3 wb_login.py status
@@ -151,6 +156,7 @@ WB_TASK_ID=<任务ID> WB_WORK_DIR=/tmp/sim python3 /tmp/wb_bootstrap.py
 | `WB_SCHEDULER_BASE` | `http://auth.proxy/codebuddy` | 调度接口前缀 |
 | `WB_EXPECTED_SUB` | 空（不校验） | 绑定账号的 JWT `sub`，不符则拒绝签到 |
 | `WB_SYNC_TASK` | `1` | 设 `0` 关闭提示词写回 |
+| `WB_TRAVEL` | `1` | 设 `0` 关闭猫猫旅行 |
 | `WB_SYNC_ATTEMPTS` / `WB_SYNC_DELAYS` | `4` / `5,15,40` | checkin 写回重试次数 / 退避秒数 |
 | `WB_GH_REPO` / `WB_GH_REF` | 见 `bootstrap.py` | 从哪个仓库 / 分支拉代码（fork 后可改） |
 | `WB_BASE` | `https://www.workbuddy.cn` | `wb_login.py` 基地址 |
@@ -158,6 +164,7 @@ WB_TASK_ID=<任务ID> WB_WORK_DIR=/tmp/sim python3 /tmp/wb_bootstrap.py
 ## 接口说明
 
 - 签到接口：`/v2/billing/meter/checkin-activity-status`、`/v2/billing/meter/daily-checkin`（域 `https://www.workbuddy.cn`）；已签业务码 `10001`。
+- 猫猫旅行：`GET /activity/growth/buddy/travel/status`、`GET /activity/growth/buddy/travel/config`、`POST /activity/growth/buddy/travel/depart`（`{"location_id": N}`）、`POST /activity/growth/buddy/travel/claim`（`{"record_id": N}`）。
 - 短信登录：`POST /v2/plugin/login/send-sms`、`POST /v2/plugin/login/token`（`login_method=phone`）。
 - 调度任务：`GET/PUT <WB_SCHEDULER_BASE>/v2/as/scheduler/tasks/<taskId>`，`Authorization: Bearer <accessToken>`。
 - 任务与交互不在同一沙箱，任务沙箱不保证持久；因此需要跨天保存的状态都落在提示词里。
@@ -172,4 +179,4 @@ WB_TASK_ID=<任务ID> WB_WORK_DIR=/tmp/sim python3 /tmp/wb_bootstrap.py
 
 ## 说明
 
-本项目通过 WorkBuddy 官方接口完成签到与令牌续期，不修改客户端、不绕过任何权限控制。请遵守 WorkBuddy 的服务条款，仅用于你自己的账号。
+本项目通过 WorkBuddy 官方接口完成签到、成长计划「猫猫旅行」与令牌续期，不修改客户端、不绕过任何权限控制。请遵守 WorkBuddy 的服务条款，仅用于你自己的账号。

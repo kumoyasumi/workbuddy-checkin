@@ -14,11 +14,12 @@
 - **No desktop client needed** – sign in once via SMS; the cloud task runs every day afterwards.
 - **Automatic token renewal** – when the accessToken is close to expiry it refreshes with the refreshToken, then writes the rotated pair back into the task prompt.
 - **No secrets in the repo** – the token pair lives only in the task prompt (single persistent copy) and in a 0600 `session.json` inside the sandbox at runtime.
+- **Buddy travel included** – after check-in it settles the "Cat Travel" task: claims the gift when the buddy is back, then sends the same buddy out again (one trip per day; failures never affect the exit code; disable with `WB_TRAVEL=0`).
 - **Self-healing sandbox** – pulls the latest code from GitHub on every run; failed prompt write-backs are retried in-run, on the next run, or manually via `resync.py`.
 
 ## How it works
 
-A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads this repository as a zip from GitHub, writes `session.json`, and runs `checkin.py`.
+A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads this repository as a zip from GitHub, writes `session.json`, and runs `checkin.py` (which also advances the Buddy travel task for the currently selected buddy).
 
 ![flow](docs/flow.svg)
 
@@ -48,7 +49,7 @@ Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task p
 
 | File | Purpose |
 |---|---|
-| `checkin.py` | Main check-in script: query status → claim if needed → verify; renews the token before expiry and writes it back to the task prompt |
+| `checkin.py` | Main check-in script: query status → claim if needed → verify → Buddy travel (claim gift / depart again); renews the token before expiry and writes it back to the task prompt |
 | `bootstrap.py` | Bootstrap embedded in the task prompt: decode tokens → renew/write back if needed → download code from GitHub → write `session.json` → run `checkin.py` |
 | `resync.py` | Idempotent replay script that retries the prompt write-back from `session.json` |
 | `wb_login.py` | SMS login helper: `send` / `verify` / `status` |

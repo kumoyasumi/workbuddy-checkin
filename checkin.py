@@ -45,7 +45,17 @@ PATH_CHECKIN = "/v2/billing/meter/daily-checkin"
 
 CODE_ALREADY_CHECKED_IN = 10001
 
-USER_AGENT = "WorkBuddy-Checkin/1.6 (ascii-only)"
+# --- Buddy travel (best effort, current buddy only) -------------------------
+# One trip per day: claim the gift once the buddy has arrived, then send it
+# out again while the daily limit allows. Set WB_TRAVEL=0 to disable.
+TRAVEL_STATUS_PATH = "/activity/growth/buddy/travel/status"
+TRAVEL_CONFIG_PATH = "/activity/growth/buddy/travel/config"
+TRAVEL_DEPART_PATH = "/activity/growth/buddy/travel/depart"
+TRAVEL_CLAIM_PATH = "/activity/growth/buddy/travel/claim"
+TRAVEL_ENABLE = os.environ.get("WB_TRAVEL", "1") != "0"
+TRAVEL_MAX_ROUNDS = 4
+
+USER_AGENT = "WorkBuddy-Checkin/1.7 (ascii-only)"
 TIMEOUT_SEC = 20
 MAX_RETRY = 3
 
@@ -364,19 +374,23 @@ def sync_with_retry(access, refresh, attempts=None, delays=None):
     return False
 
 
-def api_post(domain, path, token, retry=MAX_RETRY):
+def api_request(domain, path, token, method="GET", payload=None,
+                retry=MAX_RETRY):
     url = domain + path
-    body = b"{}"
+    body = None
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
     headers = {
         "Authorization": "Bearer %s" % token,
-        "Content-Type": "application/json",
         "Accept": "application/json",
         "User-Agent": USER_AGENT,
     }
+    if body is not None:
+        headers["Content-Type"] = "application/json"
     last_err = None
     for attempt in range(1, retry + 1):
         req = urllib.request.Request(url, data=body, headers=headers,
-                                     method="POST")
+                                     method=method)
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
@@ -408,6 +422,10 @@ def api_post(domain, path, token, retry=MAX_RETRY):
         except Exception as e:  # noqa: BLE001
             return "api", 0, None, "unexpected: %s" % e
     return "network", 0, None, last_err or "unknown"
+
+
+def api_post(domain, path, token, retry=MAX_RETRY):
+    return api_request(domain, path, token, "POST", {}, retry=retry)
 
 
 def _try_json(raw):
@@ -481,6 +499,142 @@ def extract_balance(data):
 
 def extract_activity(data):
     return pick(data, "activity_name", "activityName", "theme_name")
+
+
+def travel_get_status(domain, token):
+    """Return (status_dict, error_text); error_text is empty on success."""
+    kind, status, data, raw = api_request(domain, TRAVEL_STATUS_PATH, token,
+                                          "GET")
+    if kind == "auth":
+        return None, "auth rejected (HTTP %s)" % status
+    if kind == "network":
+        return None, "network error: %s" % sanitize_text(raw, token)
+    code = response_code(data)
+    if kind == "api" or (code is not None and code != 0):
+        msg = pick(data, "msg", "message", "error", default="")
+        return None, "status API error (HTTP %s, code %s) %s" % (
+            status, code, sanitize_text(str(msg), token))
+    inner = pick(data, "data")
+    return (inner if isinstance(inner, dict) else {}), ""
+
+
+def travel_pick_location(domain, token):
+    """Pick today's destination; every location shares the same reward band."""
+    kind, status, data, raw = api_request(domain, TRAVEL_CONFIG_PATH, token,
+                                          "GET")
+    if kind != "ok":
+        raise RuntimeError("config query failed (HTTP %s)" % status)
+    locs = pick(data, "locations")
+    if not isinstance(locs, list) or not locs:
+        raise RuntimeError("config returned no locations")
+    loc = locs[int(time.time() // 86400) % len(locs)]
+    return loc.get("id"), str(loc.get("code") or "?")
+
+
+def run_travel(domain, token, dry_run=False):
+    """Advance Buddy travel for the currently selected buddy. Never raises.
+
+    One trip per day: claim the gift once the buddy has arrived, then send it
+    out again while the daily limit allows. Never changes the check-in exit
+    code.
+    """
+    if not TRAVEL_ENABLE:
+        log("[TRAVEL] disabled (WB_TRAVEL=0)")
+        return
+    try:
+        _travel(domain, token, dry_run)
+    except Exception as e:  # noqa: BLE001
+        log("[TRAVEL] stopped after unexpected error: %s"
+            % sanitize_text(str(e), token)[:140])
+
+
+def _travel(domain, token, dry_run):
+    log("")
+    log("[TRAVEL] Buddy travel (current buddy only) ...")
+    claimed = 0
+    departed = 0
+    for _ in range(TRAVEL_MAX_ROUNDS):
+        st, err = travel_get_status(domain, token)
+        if st is None:
+            log("      FAIL %s" % err)
+            return
+        state = str(st.get("state") or "")
+        limited = bool(st.get("daily_limit_reached"))
+        loc = st.get("location") or {}
+        loc_code = str(loc.get("code") or "?")
+        arrive = st.get("arrive_at") or 0
+        reward = st.get("reward_credit")
+        log("      state=%s  limit=%s  location=%s%s"
+            % (state or "?", limited, loc_code,
+               "  arrive=%s" % fmt_ts(arrive)
+               if arrive and state in ("traveling", "arrived") else ""))
+
+        if state == "traveling":
+            now = st.get("server_now") or time.time()
+            if arrive:
+                left = max(0, int((float(arrive) - float(now)) // 60))
+                log("[TRAVEL] trip in progress, about %d min left; the gift"
+                    " is claimed on a later run" % left)
+            else:
+                log("[TRAVEL] trip in progress; the gift is claimed on a"
+                    " later run")
+            return
+
+        if state == "arrived":
+            if claimed:
+                log("[TRAVEL] gift claimed already; state not synced yet")
+                return
+            if dry_run:
+                log("[TRAVEL] --dry-run: would claim the travel gift")
+                return
+            payload = ({"record_id": st["record_id"]}
+                       if st.get("record_id") else {})
+            kind, status, data, raw = api_request(
+                domain, TRAVEL_CLAIM_PATH, token, "POST", payload)
+            code = response_code(data)
+            if kind != "ok" or (code is not None and code != 0):
+                msg = pick(data, "msg", "message", "error", default="")
+                log("      claim refused (HTTP %s, code %s) %s"
+                    % (status, code, sanitize_text(str(msg), token)))
+                return
+            got = pick(data, "reward_credit", default=reward)
+            log("[TRAVEL] claimed travel gift: %s credits"
+                % (got if got is not None else "?"))
+            claimed += 1
+            continue
+
+        if state == "idle":
+            if limited:
+                log("[TRAVEL] daily limit reached; nothing to depart today")
+                return
+            if departed:
+                log("[TRAVEL] departed already; state not synced yet")
+                return
+            if dry_run:
+                log("[TRAVEL] --dry-run: would depart")
+                return
+            loc_id, loc_code = travel_pick_location(domain, token)
+            kind, status, data, raw = api_request(
+                domain, TRAVEL_DEPART_PATH, token, "POST",
+                {"location_id": loc_id})
+            code = response_code(data)
+            if kind != "ok" or (code is not None and code != 0):
+                msg = pick(data, "msg", "message", "error", default="")
+                log("      depart refused (HTTP %s, code %s) %s"
+                    % (status, code, sanitize_text(str(msg), token)))
+                return
+            nloc = pick(data, "location", default={}) or {}
+            narrive = pick(data, "arrive_at", default=0) or 0
+            ncode = nloc.get("code") if isinstance(nloc, dict) else "?"
+            log("[TRAVEL] departed to %s%s"
+                % (ncode or loc_code,
+                   ", arrive=%s" % fmt_ts(narrive) if narrive else ""))
+            departed += 1
+            continue
+
+        log("[TRAVEL] unknown state %r; skipped" % state)
+        return
+    log("[TRAVEL] round limit reached; stopping")
 
 
 def run(dry_run=False, verbose=False):
@@ -654,6 +808,7 @@ def _run_with(token, domain, dry_run, verbose, label):
             log("[INFO]   streak_days: %s" % streak)
         if bal is not None:
             log("[INFO]   total_credits: %s" % bal)
+        run_travel(domain, token, dry_run)
         return EXIT_OK
 
     if dry_run:
@@ -661,6 +816,7 @@ def _run_with(token, domain, dry_run, verbose, label):
         log("[2/2] --dry-run: skipping claim.")
         log("")
         log("[RESULT] DRY_RUN")
+        run_travel(domain, token, dry_run=True)
         return EXIT_OK
 
     log("")
@@ -721,6 +877,7 @@ def _run_with(token, domain, dry_run, verbose, label):
     except Exception as e:  # noqa: BLE001
         log("[VERIFY]  skipped: %s" % e)
 
+    run_travel(domain, token)
     return EXIT_OK
 
 

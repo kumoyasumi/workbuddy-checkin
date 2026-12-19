@@ -53,7 +53,7 @@ SCHEDULER_BASE = os.environ.get("WB_SCHEDULER_BASE") or \
     "http://auth.proxy/codebuddy"
 REFRESH_PATH = "/v2/plugin/auth/token/refresh"
 EXPECTED_SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
-UA = "WorkBuddy-Checkin/1.6"
+UA = "WorkBuddy-Checkin/1.7"
 EXIT_AUTH = 2
 EXIT_NETWORK = 3
 EXIT_CONFIG = 5
