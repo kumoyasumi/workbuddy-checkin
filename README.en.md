@@ -14,11 +14,11 @@
 - **No desktop client needed** – sign in once via SMS; the cloud task runs every day afterwards.
 - **Automatic token renewal** – when the accessToken is close to expiry it refreshes with the refreshToken, then writes the rotated pair back into the task prompt.
 - **No secrets in the repo** – the token pair lives only in the task prompt (single persistent copy) and in a 0600 `session.json` inside the sandbox at runtime.
-- **Self-healing sandbox** – pulls the latest code from GitHub on every run; failed prompt write-backs are retried in-run, on the next run, or manually via `resync.py`.
+- **Library first, GitHub fallback** – optionally keep the code archive in your own WorkBuddy Library (`build_prompt.py --publish`); each run pulls from the Library first and falls back to GitHub on failure. Failed prompt write-backs are retried in-run, on the next run, or manually via `resync.py`.
 
 ## How it works
 
-A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads this repository as a zip from GitHub, writes `session.json`, and runs `checkin.py`.
+A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads the project zip from your WorkBuddy Library when a node id is configured (falling back to GitHub otherwise), writes `session.json`, and runs `checkin.py`.
 
 ![flow](docs/flow.svg)
 
@@ -38,9 +38,13 @@ python3 wb_login.py status
 
 # 3. Render the task prompt (WB_TASK_ID = your automation task id, used for write-back)
 WB_TASK_ID=<task-id> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt
+
+# 3b. Optional: also upload the code-only zip to your WorkBuddy Library
+# (first run creates a node and caches it in ~/.workbuddy-checkin/lib_node.txt; later runs overwrite it)
+WB_TASK_ID=<task-id> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt --publish
 ```
 
-Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task prompt and schedule it daily at 05:00 (or any fixed time). After the first manual run, check that `[RESULT]` is `CHECKIN_SUCCESS` or `ALREADY_CHECKED_IN`.
+Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task prompt and schedule it daily at 05:00 (or any fixed time). Choose either 3 (GitHub only) or 3b (Library first, automatic GitHub fallback). After the first manual run, check that `[RESULT]` is `CHECKIN_SUCCESS` or `ALREADY_CHECKED_IN`.
 
 > The task id is visible in the WorkBuddy automation UI. It is optional for check-in itself; without it the rotated token cannot be written back to the prompt. Set `WB_EXPECTED_SUB` to pin check-in to one account.
 
@@ -49,10 +53,11 @@ Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task p
 | File | Purpose |
 |---|---|
 | `checkin.py` | Main check-in script: query status → claim if needed → verify; renews the token before expiry and writes it back to the task prompt |
-| `bootstrap.py` | Bootstrap embedded in the task prompt: decode tokens → renew/write back if needed → download code from GitHub → write `session.json` → run `checkin.py` |
+| `bootstrap.py` | Bootstrap embedded in the task prompt: decode tokens → renew/write back if needed → download code from Library (if configured) or GitHub → write `session.json` → run `checkin.py` |
 | `resync.py` | Idempotent replay script that retries the prompt write-back from `session.json` |
 | `wb_login.py` | SMS login helper: `send` / `verify` / `status` |
-| `build_prompt.py` | Renders the task prompt (injects tokens, task id and fingerprints) |
+| `build_prompt.py` | Renders the task prompt (injects tokens, task id, Library node id and fingerprints); `--publish` uploads the code zip to the Library |
+| `wb_lib.py` | Library client: packs/uploads the code-only zip and resolves download URLs for `--publish` |
 | `task-prompt-template.txt` | Prompt template (no secrets) |
 | `docs/*.svg` | Diagrams for this README (not used at runtime) |
 
@@ -69,6 +74,7 @@ Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task p
 ## Security notes
 
 - Tokens are always masked in output; `session.json` is 0600 with atomic replacement; `.gitignore` excludes all session/zip/prompt artifacts.
+- The Library archive is code-only too; the Library node id is cached locally in `lib_node.txt` (not a secret, gitignored).
 - Only the task prompt and the runtime sandbox session hold the tokens – never this repository.
 - Suspected leak: run `wb_login.py send/verify` again (the old refreshToken is rotated out immediately) and rebuild the prompt.
 - This project calls official WorkBuddy endpoints only and does not modify the client or bypass any permission control. Use it for your own account and follow WorkBuddy's terms of service.

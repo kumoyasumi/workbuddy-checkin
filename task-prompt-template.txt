@@ -42,7 +42,8 @@ STEP 3 - Execute
 
     python3 /tmp/wb_bootstrap.py
 
-The bootstrap fetches the project archive from GitHub, unpacks it into
+The bootstrap fetches the project archive from the WorkBuddy Library (when a
+node id is configured) and falls back to GitHub if that fails, unpacks it into
 /root/.workbuddy-checkin, and runs the real check-in script. Keep the script's
 stdout visible while it runs.
 
