@@ -15,11 +15,12 @@
 - **Automatic token renewal** – when the accessToken is close to expiry it refreshes with the refreshToken, then writes the rotated pair back into the task prompt.
 - **No secrets in the repo** – the token pair lives only in the task prompt (single persistent copy) and in a 0600 `session.json` inside the sandbox at runtime.
 - **Buddy travel included** – after check-in it settles the "Cat Travel" task: claims the gift when the buddy is back, then sends the same buddy out again (one trip per day; failures never affect the exit code; disable with `WB_TRAVEL=0`).
-- **Self-healing sandbox** – pulls the latest code from GitHub on every run; failed prompt write-backs are retried in-run, on the next run, or manually via `resync.py`.
+- **Code archive in your own Library** – the project zip is uploaded to your WorkBuddy Library and downloaded from there on every run (no GitHub fetch); the zip holds 7 code files only, so `docs/` images and SVGs are never packed or downloaded.
+- **Self-healing sandbox** – failed prompt write-backs are retried in-run, on the next run, or manually via `resync.py`.
 
 ## How it works
 
-A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads this repository as a zip from GitHub, writes `session.json`, and runs `checkin.py` (which also advances the Buddy travel task for the currently selected buddy).
+A small bootstrap script is embedded in the scheduled task prompt. On each run it decodes the token pair, refreshes it early when needed (writing the rotated pair back to the prompt), downloads the code-only zip from your WorkBuddy Library node, writes `session.json`, and runs `checkin.py` (which also advances the Buddy travel task for the currently selected buddy).
 
 ![flow](docs/flow.svg)
 
@@ -37,11 +38,12 @@ python3 wb_login.py send   <phone>
 python3 wb_login.py verify <phone> <sms-code>
 python3 wb_login.py status
 
-# 3. Render the task prompt (WB_TASK_ID = your automation task id, used for write-back)
-WB_TASK_ID=<task-id> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt
+# 3. Render the task prompt and store the code zip in your Library
+#    (WB_TASK_ID = your automation task id, used for write-back)
+WB_TASK_ID=<task-id> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt --publish
 ```
 
-Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task prompt and schedule it daily at 05:00 (or any fixed time). After the first manual run, check that `[RESULT]` is `CHECKIN_SUCCESS` or `ALREADY_CHECKED_IN`.
+Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task prompt and schedule it daily at 05:00 (or any fixed time). The first `--publish` creates a `workbuddy_checkin_public.zip` node in your Library and caches its id in `lib_node.txt` next to the session file; later runs of the same command overwrite that node in place. After the first manual run, check that `[RESULT]` is `CHECKIN_SUCCESS` or `ALREADY_CHECKED_IN`.
 
 > The task id is visible in the WorkBuddy automation UI. It is optional for check-in itself; without it the rotated token cannot be written back to the prompt. Set `WB_EXPECTED_SUB` to pin check-in to one account.
 
@@ -50,10 +52,11 @@ Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task p
 | File | Purpose |
 |---|---|
 | `checkin.py` | Main check-in script: query status → claim if needed → verify → Buddy travel (claim gift / depart again); renews the token before expiry and writes it back to the task prompt |
-| `bootstrap.py` | Bootstrap embedded in the task prompt: decode tokens → renew/write back if needed → download code from GitHub → write `session.json` → run `checkin.py` |
+| `bootstrap.py` | Bootstrap embedded in the task prompt: decode tokens → renew/write back if needed → download the code-only zip from the Library node → write `session.json` → run `checkin.py` |
 | `resync.py` | Idempotent replay script that retries the prompt write-back from `session.json` |
 | `wb_login.py` | SMS login helper: `send` / `verify` / `status` |
-| `build_prompt.py` | Renders the task prompt (injects tokens, task id and fingerprints) |
+| `build_prompt.py` | Renders the task prompt (injects tokens, task id, Library node id and fingerprints); `--publish` uploads the code zip too |
+| `wb_lib.py` | Library client: builds the code-only zip (skips `docs/` and images), uploads/overwrites the node, resolves download URLs |
 | `task-prompt-template.txt` | Prompt template (no secrets) |
 | `docs/*.svg` | Diagrams for this README (not used at runtime) |
 

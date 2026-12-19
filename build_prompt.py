@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Rebuild the check-in task prompt (GitHub bootstrap flavour).
+"""Rebuild the check-in task prompt (Library bootstrap flavour).
 
 Usage:
-    python3 build_prompt.py <session.json> [--dry] [out-prompt]
+    python3 build_prompt.py <session.json> [--dry] [--publish] [out-prompt]
 
 What it does:
   1. reads accessToken + refreshToken from the session file
   2. refuses tokens belonging to another account (when WB_EXPECTED_SUB is
      set) or tokens that are already expired
-  3. embeds BOTH tokens (Base64) into the bootstrap copy inside the task
-     prompt (the prompt is the ONLY persistent credential holder; the
-     GitHub repo stays code-only)
-  4. renders the prompt from task-prompt-template.txt
-  5. prints the transport fingerprints to compare after deployment
+  3. with --publish, uploads a code-only zip (no docs/ images) into the
+     user's WorkBuddy Library and caches the node id in lib_node.txt next
+     to the session file; later builds reuse it and overwrite in place
+  4. embeds BOTH tokens (Base64) plus the Library node id into the
+     bootstrap copy inside the task prompt (the prompt is the ONLY
+     persistent credential holder; the Library archive stays code-only)
+  5. renders the prompt from task-prompt-template.txt
+  6. prints the transport fingerprints to compare after deployment
 
 ASCII-only output so nothing can be mangled in transit.
 """
@@ -55,8 +58,10 @@ def fmt(ts):
 def main():
     argv = [a for a in sys.argv[1:] if not a.startswith("--")]
     dry = "--dry" in sys.argv
+    publish = "--publish" in sys.argv
     if not argv:
-        die("usage: build_prompt.py <session.json> [--dry] [out-prompt]")
+        die("usage: build_prompt.py <session.json> [--dry] [--publish]"
+            " [out-prompt]")
     info_path = argv[0]
     out_prompt = argv[1] if len(argv) > 1 else PROMPT
 
@@ -103,6 +108,36 @@ def main():
         payload["auth"]["refreshToken"] = refresh
     enc = base64.b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode()
 
+    # --- Library node: publish the code-only zip and reuse the cached id --
+    node_file = os.path.join(os.path.dirname(os.path.abspath(info_path)),
+                             "lib_node.txt")
+    node_id = os.environ.get("WB_LIB_NODE_ID", "").strip()
+    if not node_id and os.path.isfile(node_file):
+        try:
+            node_id = open(node_file, "r", encoding="ascii").read().strip()
+        except Exception:
+            node_id = ""
+    if publish and not dry:
+        sys.path.insert(0, HERE)
+        import wb_lib
+        try:
+            node_id, zsize = wb_lib.publish_project(
+                access, project_dir=HERE, node_id=node_id or None)
+            with open(node_file, "w", encoding="ascii") as f:
+                f.write(node_id + "\n")
+            os.chmod(node_file, 0o600)
+            print("[BUILD] library  : uploaded %d bytes -> node %s"
+                  % (zsize, node_id))
+        except Exception as e:  # noqa: BLE001
+            die("library publish failed: %s" % str(e)[:160])
+    elif publish:
+        print("[BUILD] library  : skipped (dry)")
+    if not node_id and not dry:
+        die("no Library node id: run once with --publish"
+            " (or set WB_LIB_NODE_ID)")
+    if node_id and not re.match(r"^[A-Za-z0-9_-]+$", node_id):
+        die("library node id has unexpected characters: %r" % node_id)
+
     # checkin.py carries no secrets and must stay pure ASCII. The token goes
     # only into the bootstrap copy embedded in the generated prompt.
     src = open(CHECKIN, "r", encoding="ascii", errors="strict").read()
@@ -130,6 +165,16 @@ def main():
                       lambda m: 'EMBEDDED_TASK_ID = "%s"' % task_id, boot, count=1)
     if n != 1:
         die("could not inject task id into bootstrap copy")
+    mn = re.search(r'EMBEDDED_LIB_NODE_ID = "([^"]*)"', boot)
+    if not mn:
+        die("could not locate EMBEDDED_LIB_NODE_ID in bootstrap.py")
+    if mn.group(1):
+        die("bootstrap.py on disk still carries a library node id - blank it")
+    boot, n = re.subn(r'EMBEDDED_LIB_NODE_ID = "[^"]*"',
+                      lambda m: 'EMBEDDED_LIB_NODE_ID = "%s"' % node_id,
+                      boot, count=1)
+    if n != 1:
+        die("could not inject library node id into bootstrap copy")
     if sum(1 for ch in boot if ord(ch) > 127):
         die("bootstrap.py contains non-ASCII chars - refusing to ship")
 
@@ -165,6 +210,8 @@ def main():
     print("[BUILD] prompt   : %s (%d bytes)" % (out_prompt, len(prompt.encode())))
     print("[BUILD] refresh embedded: %s" % ("yes" if refresh else "no"))
     print("[BUILD] task id embedded: %s" % (task_id or "(none: write-back off)"))
+    print("[BUILD] library node: %s"
+          % (node_id or "(none: run --publish)"))
 
 
 if __name__ == "__main__":

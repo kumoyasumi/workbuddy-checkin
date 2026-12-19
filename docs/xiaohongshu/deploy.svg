@@ -79,9 +79,9 @@
     <text x="222" y="1032" font-size="38" font-weight="700" fill="#0f172a">生成任务提示词</text>
 
     <rect x="222" y="1054" width="750" height="126" rx="16" fill="#0f172a"/>
-    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#e2e8f0">
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17.5" fill="#e2e8f0">
       <text x="246" y="1100"><tspan fill="#60a5fa">$</tspan> WB_TASK_ID=&lt;任务ID&gt; python3 build_prompt.py \</text>
-      <text x="288" y="1146">~/.workbuddy-checkin/session.json /tmp/task-prompt.txt</text>
+      <text x="262" y="1146">~/.workbuddy-checkin/session.json /tmp/task-prompt.txt --publish</text>
     </g>
     <text x="224" y="1226" font-size="26" fill="#475569">把生成的 prompt <tspan font-weight="700" fill="#0f172a">全文</tspan>填进自动化任务，调度设为每天 05:00</text>
   </g>

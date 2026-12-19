@@ -46,7 +46,7 @@
     </g>
     <g transform="translate(292 190)">
       <rect x="0" y="0" width="212" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
-      <text x="106" y="29" text-anchor="middle">从 GitHub 拉取代码</text>
+      <text x="106" y="29" text-anchor="middle">从资料库拉取代码</text>
     </g>
     <g transform="translate(520 190)">
       <rect x="0" y="0" width="250" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>

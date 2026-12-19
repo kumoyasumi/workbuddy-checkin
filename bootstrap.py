@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Scheduled-task bootstrap: pull the project zip from GitHub.
+"""Scheduled-task bootstrap: pull the project zip from WorkBuddy Library.
 
-The task prompt is the ONLY persistent holder of the credential; the
-public GitHub repo holds code only. Runs in a fresh sandbox on every
-scheduled run:
+The task prompt is the ONLY persistent holder of the credential; the user's
+Library node holds a code-only zip (no docs/ images). Runs in a fresh
+sandbox on every scheduled run:
   1. decode the embedded pair (accessToken + refreshToken) from the prompt
   2. if this sandbox kept a session newer than the prompt (a write-back
      failed last time), adopt it and retry the prompt sync
   3. make sure accessToken is usable (refresh it first when it is about
      to expire, and write the rotated pair back into the task prompt;
      the write-back is retried with backoff)
-  4. fetch the code-only project zip from GitHub, unzip into WORK_DIR
+  4. fetch the code-only project zip from the Library node, unzip into WORK_DIR
   5. write session.json (0600) from the settled pair
   6. run checkin.py and propagate its exit code
 
 Environment:
   WB_TASK_ID        scheduled task id (needed for prompt write-back)
-  WB_GH_REPO        GitHub repo, default <owner>/workbuddy-checkin
-  WB_GH_REF         branch/tag to fetch, default main
+  WB_LIB_NODE_ID    Library node holding the project zip (normally embedded
+                    in the task prompt by build_prompt.py --publish)
+  WB_LIB_HOST       Library host, default https://www.workbuddy.cn
   WB_WORK_DIR       working directory, default /root/.workbuddy-checkin
   WB_EXPECTED_SUB   optional account sub to refuse other accounts
   WB_SCHEDULER_BASE scheduler base, default http://auth.proxy/codebuddy
@@ -44,21 +45,23 @@ import zipfile
 # is generated; blank in the repo on disk.
 EMBEDDED_AUTH_B64 = ""
 EMBEDDED_TASK_ID = ""
-GH_REPO = os.environ.get("WB_GH_REPO") or "kumoyasumi/workbuddy-checkin"
-GH_REF = os.environ.get("WB_GH_REF") or "main"
-GH_HOST = os.environ.get("WB_GH_HOST") or "https://codeload.github.com"
+EMBEDDED_LIB_NODE_ID = ""
+LIB_HOST = os.environ.get("WB_LIB_HOST") or "https://www.workbuddy.cn"
+LIB_NODE_ID = (os.environ.get("WB_LIB_NODE_ID")
+               or EMBEDDED_LIB_NODE_ID).strip()
 WORK_DIR = os.environ.get("WB_WORK_DIR") or "/root/.workbuddy-checkin"
 TASK_ID = (os.environ.get("WB_TASK_ID") or EMBEDDED_TASK_ID).strip()
 SCHEDULER_BASE = os.environ.get("WB_SCHEDULER_BASE") or \
     "http://auth.proxy/codebuddy"
 REFRESH_PATH = "/v2/plugin/auth/token/refresh"
 EXPECTED_SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
-UA = "WorkBuddy-Checkin/1.7"
+UA = "WorkBuddy-Checkin/1.8"
 EXIT_AUTH = 2
 EXIT_NETWORK = 3
 EXIT_CONFIG = 5
 SYNC_ATTEMPTS = 3
 SYNC_DELAYS = (3, 8, 20)
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp")
 
 
 def log(msg):
@@ -209,11 +212,25 @@ def sync_prompt(access, refresh, attempts=None, delays=None):
     return False
 
 
-def fetch_zip():
-    """Download the repo zip (a branch or tag archive) from GitHub."""
-    url = "%s/%s/zip/refs/heads/%s" % (GH_HOST.rstrip("/"), GH_REPO, GH_REF)
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=60) as r:
+def fetch_zip(access):
+    """Download the code-only project zip from the user's Library node."""
+    body = json.dumps({"nodeId": LIB_NODE_ID}).encode("utf-8")
+    req = urllib.request.Request(
+        LIB_HOST.rstrip("/") + "/space/api/agent/v1/get-drive-file",
+        data=body, method="POST",
+        headers={"Authorization": "Bearer " + access,
+                 "Content-Type": "application/json",
+                 "Accept": "application/json", "User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        out = json.loads(r.read().decode("utf-8", "replace"))
+    if out.get("code") not in (0, "0"):
+        raise RuntimeError("get-drive-file code=%s msg=%s"
+                           % (out.get("code"), str(out.get("msg"))[:120]))
+    url = str((out.get("data") or {}).get("downloadUrl") or "").strip()
+    if not url:
+        raise RuntimeError("library returned no downloadUrl")
+    req2 = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req2, timeout=60) as r:
         data = r.read()
     if len(data) < 100 or data[:2] != b"PK":
         raise RuntimeError("not a zip (%d bytes)" % len(data))
@@ -221,18 +238,16 @@ def fetch_zip():
 
 
 def extract(data):
+    """Unpack the flat code-only archive; reject paths, dots and images."""
     if not os.path.isdir(WORK_DIR):
         os.makedirs(WORK_DIR, mode=0o700, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
             name = info.filename
-            if "/" in name:
-                # GitHub archives wrap everything in "<repo>-<ref>/"
-                parts = name.split("/", 1)
-                name = parts[1]
-                if "/" in name or ".." in name:
-                    continue
-            if not name or name.startswith(".") or "\\" in name:
+            if not name or "/" in name or "\\" in name or ".." in name \
+                    or name.startswith("."):
+                continue
+            if name.lower().endswith(IMAGE_EXT):
                 continue
             dest = os.path.join(WORK_DIR, name)
             with z.open(info) as src, open(dest, "wb") as dst:
@@ -304,7 +319,7 @@ def patch_session(at, rt, domain):
 
 def main():
     log("=" * 58)
-    log("WorkBuddy check-in bootstrap (GitHub)  %s"
+    log("WorkBuddy check-in bootstrap (Library)  %s"
         % time.strftime("%Y-%m-%d %H:%M:%S"))
     log("=" * 58)
     at, rt, domain = load_embedded()
@@ -312,7 +327,7 @@ def main():
     # ---- replay a prompt write-back that failed on an earlier run ---------
     at, rt = prefer_local(at, rt)
 
-    # ---- make sure the access token is usable before asking GitHub ------
+    # ---- make sure the access token is usable before the download ------
     ac = jwt_claims(at) or {}
     exp = int(ac.get("exp") or 0)
     if rt and (exp == 0 or exp - time.time() < 3600):
@@ -328,10 +343,14 @@ def main():
                                     time.localtime(int(ac.get("exp") or 0))))
                 sync_prompt(at, rt)
 
-    # ---- download the project archive -------------------------------------
-    log("[BOOT] fetching project archive from GitHub ...")
+    # ---- download the project archive from the user's Library ------------
+    if not LIB_NODE_ID:
+        log("[BOOT] no Library node id in this prompt")
+        log("[BOOT] rebuild the prompt with --publish (see README)")
+        return EXIT_CONFIG
+    log("[BOOT] fetching project archive from Library ...")
     try:
-        data = fetch_zip()
+        data = fetch_zip(at)
     except urllib.error.HTTPError as e:
         code = EXIT_AUTH if e.code in (401, 403) else EXIT_NETWORK
         log("[BOOT] download failed: HTTP %d" % e.code)
@@ -345,7 +364,8 @@ def main():
     except Exception as e:  # noqa: BLE001
         log("[BOOT] unzip failed: %s" % str(e)[:140])
         return EXIT_NETWORK
-    log("[BOOT] archive %d bytes unpacked -> %s" % (len(data), WORK_DIR))
+    log("[BOOT] archive %d bytes from Library unpacked -> %s"
+        % (len(data), WORK_DIR))
 
     kept_at = patch_session(at, rt, domain)
     log("[BOOT] session armed with %s...%s" % (kept_at[:4], kept_at[-4:]))

@@ -42,9 +42,9 @@ STEP 3 - Execute
 
     python3 /tmp/wb_bootstrap.py
 
-The bootstrap fetches the project archive from GitHub, unpacks it into
-/root/.workbuddy-checkin, and runs the real check-in script. Keep the script's
-stdout visible while it runs.
+The bootstrap fetches the code-only project archive from the WorkBuddy Library
+node named in the prompt, unpacks it into /root/.workbuddy-checkin, and runs the
+real check-in script. Keep the script's stdout visible while it runs.
 
 STEP 4 - Report by exit code (never fabricate)
 
@@ -59,7 +59,7 @@ The script prints a [RESULT] marker and an exit code. Map them strictly:
 | 3 | NETWORK_FAIL | network issue, safe to retry later |
 | 3 | INTERRUPTED | the run was interrupted before finishing; safe to retry later |
 | 4 | API_FAIL | business API error; report the code verbatim |
-| 5 | CONFIG_ERROR | no usable session, or the prompt credential is corrupted / belongs to another account; re-login or rebuild the task prompt |
+| 5 | CONFIG_ERROR | no usable session, or the prompt credential is corrupted / belongs to another account, or the prompt has no Library node; re-login or rebuild with --publish |
 
 Bootstrap failures (exit 2, 3 or 5 from the bootstrap itself, e.g. "download failed"
 or "cannot decode prompt credential") are NOT the same as a check-in result: report

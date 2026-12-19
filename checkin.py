@@ -55,7 +55,7 @@ TRAVEL_CLAIM_PATH = "/activity/growth/buddy/travel/claim"
 TRAVEL_ENABLE = os.environ.get("WB_TRAVEL", "1") != "0"
 TRAVEL_MAX_ROUNDS = 4
 
-USER_AGENT = "WorkBuddy-Checkin/1.7 (ascii-only)"
+USER_AGENT = "WorkBuddy-Checkin/1.8 (ascii-only)"
 TIMEOUT_SEC = 20
 MAX_RETRY = 3
 
@@ -78,7 +78,7 @@ REFRESH_MAX_AGE_DAYS = 10.0  # or when last refresh is older than this
 # persist between runs. After a refresh we therefore write the new pair
 # back into the task prompt itself, so any future run can start from fresh
 # credentials even on a blank disk. The prompt is the ONLY persistent
-# copy; the GitHub repo holds code only.
+# copy; the Library archive holds code only.
 TASK_ID = os.environ.get("WB_TASK_ID", "").strip()
 SCHEDULER_BASE = os.environ.get("WB_SCHEDULER_BASE") or \
     "http://auth.proxy/codebuddy"

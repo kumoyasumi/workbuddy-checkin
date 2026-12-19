@@ -31,8 +31,8 @@
     </g>
     <g filter="url(#sh)">
       <rect x="464" y="100" width="188" height="108" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
-      <text x="558" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">GitHub 拉代码</text>
-      <text x="558" y="160" text-anchor="middle" font-size="13.5" fill="#475569">下载仓库 zip</text>
+      <text x="558" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">资料库拉代码</text>
+      <text x="558" y="160" text-anchor="middle" font-size="13.5" fill="#475569">下载纯代码 zip</text>
       <text x="558" y="182" text-anchor="middle" font-size="13.5" fill="#475569">解压到沙箱目录</text>
     </g>
     <g filter="url(#sh)">
