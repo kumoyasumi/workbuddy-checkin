@@ -1,0 +1,151 @@
+# WorkBuddy 每日自动签到（GitHub 版）
+
+用 WorkBuddy 的云端定时任务，每天自动完成「Buddy加油站」签到领取积分。
+
+任务提示词里内嵌一段 bootstrap 脚本：每次运行先解码提示词里的令牌，需要时自动续期并把新令牌回写进提示词，然后**直接从 GitHub 下载本项目代码**到沙箱执行签到。仓库里只有代码，不含任何令牌或个人信息。
+
+## 文件一览
+
+| 文件 | 作用 |
+|---|---|
+| `checkin.py` | 签到主程序：查状态 → 需要时领取 → 复核；到期前自动续期并回写任务提示词 |
+| `bootstrap.py` | 任务提示词内嵌的引导脚本：解码提示词里的令牌 → 必要时续期/回写 → 从 GitHub 下载代码 → 写 `session.json` → 跑 `checkin.py` |
+| `resync.py` | 写回失败后的独立重放脚本（幂等），读 `session.json` 重试写回提示词 |
+| `wb_login.py` | 短信登录工具：`send` 要验证码、`verify` 换令牌、`status` 查看会话 |
+| `build_prompt.py` | 生成任务提示词（注入令牌、任务 ID 与指纹） |
+| `task-prompt-template.txt` | 任务提示词模板（不含任何密钥） |
+
+全部为标准库实现，脚本纯 ASCII（`README.md` 除外）。
+
+## 从 GitHub 部署
+
+前提：已安装 WorkBuddy，并且有一个可以使用的自动化任务（或准备新建一个）。
+
+```bash
+# 1. 取代码
+git clone https://github.com/Carzcat-pro/workbuddy-checkin.git ~/.workbuddy-checkin
+cd ~/.workbuddy-checkin
+
+# 2. 短信登录，生成独立会话（按提示输入手机号和收到的验证码）
+python3 wb_login.py send   <手机号>
+python3 wb_login.py verify <手机号> <短信验证码>
+python3 wb_login.py status
+
+# 3. 生成任务提示词（WB_TASK_ID 填自动化任务 ID，用于令牌轮换后回写）
+WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt
+```
+
+把 `/tmp/task-prompt.txt` 的**全文**填进 WorkBuddy 自动化任务的提示词，调度设为每天 05:00（或其他固定时间）即可。
+
+> 任务 ID：在 WorkBuddy 自动化任务里能看到。不填也能签到，只是令牌续期后无法自动写回提示词；想绑定到特定账号可再设置 `WB_EXPECTED_SUB`（见环境变量）。
+
+首次部署后建议手动触发一次，确认输出里的 `[RESULT]` 为 `CHECKIN_SUCCESS` 或 `ALREADY_CHECKED_IN`。
+
+## 凭据边界（令牌只存一处）
+
+| 位置 | 令牌 | 说明 |
+|---|---|---|
+| 任务提示词（调度服务端） | **是** | 唯一持久副本：内嵌在提示词里的 bootstrap 常量 `EMBEDDED_AUTH_B64`，另附三个令牌指纹 |
+| GitHub 仓库 | 否 | 仅代码；`bootstrap.py` 的 `EMBEDDED_AUTH_B64` 在源码中为空 |
+| 沙箱 `WORK_DIR/session.json` | 是（运行时） | bootstrap 写入，0600；沙箱空盘时自动重建 |
+| 本机 `~/.workbuddy-checkin/session.json` | 是（构建输入） | `wb_login.py` 产出，`build_prompt.py` 读取；已 gitignore |
+
+> `agentConfig.prompt` 会被任务接口明文返回，提示词内的密钥对能读取该任务配置的人可见。这是云端自动化的前提。
+
+## 每日运行流程
+
+```
+bootstrap（提示词内嵌副本，执行器按要求写到 /tmp/wb_bootstrap.py 后运行）
+  1. 解码提示词里的 AT/RT
+  2. 若沙箱残留 session.json 的 AT 比提示词新（上次轮换后写回失败）
+     -> 采用本地令牌并重试写回（prefer_local）
+  3. AT 已过期或 1 小时内过期 -> 先用 RT 续期，成功即重试写回
+  4. 用当前 AT 从 GitHub 下载仓库 zip，解压到 WORK_DIR（默认 /root/.workbuddy-checkin）
+  5. 写 session.json（0600；令牌对未变才保留旧 updatedAt，否则重置为当前时间）
+  6. 运行 checkin.py，原样透传退出码
+checkin.py
+  7. 读 session.json；续期判断：
+     AT 距到期 < 3 天，或距上次续期 > 10 天，且 RT 未过期 -> 调刷新接口
+     刷新会轮换 RT（旧 RT 立即失效）-> 写 session.json
+     -> sync_with_retry 写回任务提示词（新 AT/RT + 指纹）
+  8. 查今日状态；已签则结束；否则领取并复核
+```
+
+续期接口：`POST https://www.workbuddy.cn/v2/plugin/auth/token/refresh`，头 `X-Refresh-Token`、`X-Auth-Refresh-Source: plugin`。
+令牌寿命实测：accessToken 约 28 天，refreshToken 约 30 天（`typ=Offline`）。
+
+## 写回失败的兜底
+
+1. **本轮重试**：`checkin.py` 默认 4 次、退避 5/15/40 秒；bootstrap 默认 3 次、退避 3/8/20 秒；失败只记日志，不改变签到退出码。
+2. **下次运行自动补写**：bootstrap 启动时比较沙箱 `session.json` 与提示词的令牌到期时间，本地更新就采用并重跑写回。
+3. **手动重放**：同一沙箱内运行 `python3 resync.py`。
+
+剩余边界：写回彻底失败且沙箱被回收 → 新 RT 随沙箱丢失，需要重做短信登录并重建提示词。
+
+## 常用命令
+
+```bash
+# 日常签到（需要已有 session）
+python3 checkin.py
+python3 checkin.py --dry-run     # 只查不领
+python3 checkin.py --verbose     # 打印接口原始响应（令牌掩码）
+
+# 查看 / 重建登录会话
+python3 wb_login.py status
+python3 wb_login.py send   <手机号>
+python3 wb_login.py verify <手机号> <验证码>
+
+# 重建任务提示词
+WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json /tmp/task-prompt.txt
+
+# 写回失败后重放
+python3 resync.py [--attempts 6] [--interval 10]
+
+# 模拟任务启动（需要线上任务提示词里 <<<BOOTSTRAP>>> 与 <<<END_BOOTSTRAP>>> 之间的内容）
+WB_TASK_ID=<任务ID> WB_WORK_DIR=/tmp/sim python3 /tmp/wb_bootstrap.py
+```
+
+## 退出码与结果标记
+
+| 退出码 | `[RESULT]` 标记 | 含义 | 处理 |
+|---|---|---|---|
+| 0 | `CHECKIN_SUCCESS` / `ALREADY_CHECKED_IN` / `DRY_RUN` | 签到成功 / 今日已签 / 仅查询 | 无需处理 |
+| 2 | `AUTH_FAIL` | 登录态失效 | 重做 `wb_login.py send/verify` + `build_prompt.py` + 更新提示词 |
+| 3 | `NETWORK_FAIL` / `INTERRUPTED` | 网络问题（接口内已重试 3 次）/ 中断 | 可重试 |
+| 4 | `API_FAIL` | 业务错误 | 看日志里的业务码 |
+| 5 | `CONFIG_ERROR` | 缺 session / 账户不匹配 / 解码失败 | 重做登录 |
+
+`resync.py` 退出码：0 已同步（含本身就一致） / 1 全部重试失败 / 5 无 session 或未配置任务 ID。
+
+## 环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `WB_SESSION_FILE` | `/root/.workbuddy-checkin/session.json` | 会话文件 |
+| `WB_WORK_DIR` | `/root/.workbuddy-checkin` | bootstrap 解压目录 |
+| `WB_TASK_ID` | 空（构建时写入提示词） | 自动化任务 ID |
+| `WB_SCHEDULER_BASE` | `http://auth.proxy/codebuddy` | 调度接口前缀 |
+| `WB_EXPECTED_SUB` | 空（不校验） | 绑定账号的 JWT `sub`，不符则拒绝签到 |
+| `WB_SYNC_TASK` | `1` | 设 `0` 关闭提示词写回 |
+| `WB_SYNC_ATTEMPTS` / `WB_SYNC_DELAYS` | `4` / `5,15,40` | checkin 写回重试次数 / 退避秒数 |
+| `WB_GH_REPO` / `WB_GH_REF` | 见 `bootstrap.py` | 从哪个仓库 / 分支拉代码（fork 后可改） |
+| `WB_BASE` | `https://www.workbuddy.cn` | `wb_login.py` 基地址 |
+
+## 接口说明
+
+- 签到接口：`/v2/billing/meter/checkin-activity-status`、`/v2/billing/meter/daily-checkin`（域 `https://www.workbuddy.cn`）；已签业务码 `10001`。
+- 短信登录：`POST /v2/plugin/login/send-sms`、`POST /v2/plugin/login/token`（`login_method=phone`）。
+- 调度任务：`GET/PUT <WB_SCHEDULER_BASE>/v2/as/scheduler/tasks/<taskId>`，`Authorization: Bearer <accessToken>`。
+- 任务与交互不在同一沙箱，任务沙箱不保证持久；因此需要跨天保存的状态都落在提示词里。
+
+## 安全要点
+
+- 令牌在所有输出中只出现掩码（如 `eyJh...abcd (len=1523)`）；`sanitize_text` 对响应体做二次打码（字段名 + 裸 JWT 兜底）。
+- `session.json` 始终 0600、目录 0700、原子替换；不写任何其他令牌文件。
+- `.gitignore` 排除 `session.json`、`*.info`、`task-prompt*.txt`、`*.zip` 等。
+- 怀疑泄露：`wb_login.py send/verify` 重新登录会得到新令牌（旧 RT 轮换失效），再重建提示词。
+- `build_prompt.py` 会拒绝发布带密钥的 `bootstrap.py`、含非 ASCII 的脚本。
+
+## 说明
+
+本项目通过 WorkBuddy 官方接口完成签到与令牌续期，不修改客户端、不绕过任何权限控制。请遵守 WorkBuddy 的服务条款，仅用于你自己的账号。

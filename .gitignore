@@ -1,0 +1,17 @@
+# credentials / local runtime state - never commit
+session.json
+.env
+config.env
+*.info
+token.txt
+
+# generated prompt with the embedded token
+task-prompt*
+*.zip
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.log
