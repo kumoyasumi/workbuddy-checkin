@@ -166,7 +166,7 @@ WB_TASK_ID=<任务ID> WB_WORK_DIR=/tmp/sim python3 /tmp/wb_bootstrap.py
 
 - 令牌在所有输出中只出现掩码（如 `eyJh...abcd (len=1523)`）；`sanitize_text` 对响应体做二次打码（字段名 + 裸 JWT 兜底）。
 - `session.json` 始终 0600、目录 0700、原子替换；不写任何其他令牌文件。
-- `.gitignore` 排除 `session.json`、`*.info`、`task-prompt*.txt`、`*.zip` 等。
+- `.gitignore` 排除 `session.json`、`*.info`、生成物 `task-prompt.txt`、`*.zip` 等（模板 `task-prompt-template.txt` 已跟踪）。
 - 怀疑泄露：`wb_login.py send/verify` 重新登录会得到新令牌（旧 RT 轮换失效），再重建提示词。
 - `build_prompt.py` 会拒绝发布带密钥的 `bootstrap.py`、含非 ASCII 的脚本。
 
