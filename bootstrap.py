@@ -44,7 +44,7 @@ import zipfile
 # is generated; blank in the repo on disk.
 EMBEDDED_AUTH_B64 = ""
 EMBEDDED_TASK_ID = ""
-GH_REPO = os.environ.get("WB_GH_REPO") or "Carzcat-pro/workbuddy-checkin"
+GH_REPO = os.environ.get("WB_GH_REPO") or "kumoyasumi/workbuddy-checkin"
 GH_REF = os.environ.get("WB_GH_REF") or "main"
 GH_HOST = os.environ.get("WB_GH_HOST") or "https://codeload.github.com"
 WORK_DIR = os.environ.get("WB_WORK_DIR") or "/root/.workbuddy-checkin"

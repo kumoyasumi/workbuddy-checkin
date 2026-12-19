@@ -23,7 +23,7 @@
 
 ```bash
 # 1. 取代码
-git clone https://github.com/Carzcat-pro/workbuddy-checkin.git ~/.workbuddy-checkin
+git clone https://github.com/kumoyasumi/workbuddy-checkin.git ~/.workbuddy-checkin
 cd ~/.workbuddy-checkin
 
 # 2. 短信登录，生成独立会话（按提示输入手机号和收到的验证码）
