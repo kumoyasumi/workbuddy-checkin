@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="470" viewBox="0 0 1120 470" role="img" aria-label="WorkBuddy 自动签到运行流程">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+    </marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="1120" height="470" rx="18" fill="#f8fafc"/>
+  <text x="34" y="46" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="22" font-weight="700" fill="#0f172a">每天一次的运行流程</text>
+  <text x="34" y="72" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="15" fill="#64748b">任务提示词内嵌 bootstrap，沙箱每次都是干净的，代码与状态都能自重建</text>
+
+  <g font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <!-- boxes -->
+    <g filter="url(#sh)">
+      <rect x="28" y="100" width="188" height="108" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+      <text x="122" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">WorkBuddy 定时任务</text>
+      <text x="122" y="160" text-anchor="middle" font-size="13.5" fill="#475569">每天 05:00 触发</text>
+      <text x="122" y="182" text-anchor="middle" font-size="13.5" fill="#475569">读取任务提示词</text>
+    </g>
+    <g filter="url(#sh)">
+      <rect x="246" y="100" width="188" height="108" rx="14" fill="#eff6ff" stroke="#93c5fd"/>
+      <text x="340" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#1d4ed8">bootstrap</text>
+      <text x="340" y="160" text-anchor="middle" font-size="13.5" fill="#334155">解码提示词里的令牌</text>
+      <text x="340" y="182" text-anchor="middle" font-size="13.5" fill="#334155">临期先续期再继续</text>
+    </g>
+    <g filter="url(#sh)">
+      <rect x="464" y="100" width="188" height="108" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+      <text x="558" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">GitHub 拉代码</text>
+      <text x="558" y="160" text-anchor="middle" font-size="13.5" fill="#475569">下载仓库 zip</text>
+      <text x="558" y="182" text-anchor="middle" font-size="13.5" fill="#475569">解压到沙箱目录</text>
+    </g>
+    <g filter="url(#sh)">
+      <rect x="682" y="100" width="188" height="108" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+      <text x="776" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">session.json</text>
+      <text x="776" y="160" text-anchor="middle" font-size="13.5" fill="#475569">0600 权限写入</text>
+      <text x="776" y="182" text-anchor="middle" font-size="13.5" fill="#475569">运行 checkin.py</text>
+    </g>
+    <g filter="url(#sh)">
+      <rect x="900" y="100" width="192" height="108" rx="14" fill="#ecfdf5" stroke="#86efac"/>
+      <text x="996" y="134" text-anchor="middle" font-size="16" font-weight="700" fill="#047857">checkin.py</text>
+      <text x="996" y="160" text-anchor="middle" font-size="13.5" fill="#334155">查状态 · 领取 · 复核</text>
+      <text x="996" y="182" text-anchor="middle" font-size="13.5" fill="#334155">成功 → 退出码 0</text>
+    </g>
+
+    <!-- arrows -->
+    <line x1="216" y1="154" x2="242" y2="154" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="434" y1="154" x2="460" y2="154" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="652" y1="154" x2="678" y2="154" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="870" y1="154" x2="896" y2="154" stroke="#64748b" stroke-width="2" marker-end="url(#arr)"/>
+
+    <!-- refresh loop box -->
+    <rect x="246" y="286" width="658" height="118" rx="14" fill="#ffffff" stroke="#bfdbfe" stroke-dasharray="6 5"/>
+    <text x="575" y="320" text-anchor="middle" font-size="15.5" font-weight="700" fill="#1d4ed8">令牌自动续期（续期会轮换 refreshToken，旧 token 立即失效）</text>
+    <text x="575" y="348" text-anchor="middle" font-size="13.5" fill="#334155">AT 距到期 &lt; 3 天 或 距上次续期 &gt; 10 天 → 调刷新接口 → 写 session.json</text>
+    <text x="575" y="374" text-anchor="middle" font-size="13.5" fill="#334155">→ 新令牌 + 指纹写回任务提示词（失败重试，下一轮还可补写）</text>
+
+    <!-- dashed path: from checkin.py down to loop, then back up to bootstrap -->
+    <path d="M 996 208 L 996 286" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrb)"/>
+    <path d="M 340 286 L 340 212" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrb)"/>
+
+    <text x="986" y="250" text-anchor="end" font-size="12.5" fill="#2563eb">需要续期时</text>
+    <text x="352" y="254" font-size="12.5" fill="#2563eb">写回后下轮生效</text>
+
+    <!-- legend -->
+    <text x="34" y="446" font-size="13" fill="#64748b">所有脚本仅用 Python 标准库，纯 ASCII；令牌只出现在任务提示词与运行时 session.json 中。</text>
+  </g>
+</svg>

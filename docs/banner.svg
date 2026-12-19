@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="308" viewBox="0 0 1200 308" role="img" aria-label="WorkBuddy 每日自动签到">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#122a5c"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.55">
+      <stop offset="0" stop-color="#60a5fa" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.07"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="308" rx="22" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="308" rx="22" fill="url(#glow)"/>
+
+  <g opacity="0.12" fill="none" stroke="#bfdbfe" stroke-width="1.5">
+    <circle cx="1045" cy="76" r="150"/>
+    <circle cx="1045" cy="76" r="112"/>
+    <circle cx="1045" cy="76" r="74"/>
+  </g>
+
+  <g transform="translate(978 20)">
+    <rect x="0" y="0" width="176" height="88" rx="18" fill="#0b1220" stroke="#3b82f6" stroke-opacity="0.55"/>
+    <rect x="14" y="14" width="148" height="60" rx="12" fill="#1e3a8a" fill-opacity="0.75"/>
+    <text x="88" y="42" text-anchor="middle" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="15" fill="#93c5fd" letter-spacing="1">DAILY 05:00</text>
+    <text x="88" y="65" text-anchor="middle" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="20" font-weight="700" fill="#e0f2fe">自动运行</text>
+  </g>
+  <g transform="translate(1034 132)">
+    <circle cx="0" cy="0" r="30" fill="#22c55e" fill-opacity="0.16"/>
+    <circle cx="0" cy="0" r="21" fill="#22c55e"/>
+    <path d="M -9 1 L -3 7 L 10 -6" fill="none" stroke="#052e16" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <text x="62" y="112" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="56" font-weight="800" fill="#ffffff" letter-spacing="1">WorkBuddy 每日自动签到</text>
+  <text x="64" y="158" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="23" fill="#bfdbfe">云端定时任务 · 零依赖 · 令牌自动续期 · 仓库不含任何个人信息</text>
+
+  <g font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif" font-size="19" fill="#dbeafe">
+    <g transform="translate(64 190)">
+      <rect x="0" y="0" width="212" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
+      <text x="106" y="29" text-anchor="middle">每天 05:00 自动签到</text>
+    </g>
+    <g transform="translate(292 190)">
+      <rect x="0" y="0" width="212" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
+      <text x="106" y="29" text-anchor="middle">从 GitHub 拉取代码</text>
+    </g>
+    <g transform="translate(520 190)">
+      <rect x="0" y="0" width="250" height="46" rx="23" fill="url(#chip)" stroke="#93c5fd" stroke-opacity="0.45"/>
+      <text x="125" y="29" text-anchor="middle">短信登录一次，长期有效</text>
+    </g>
+  </g>
+
+  <text x="64" y="282" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#93c5fd">github.com/kumoyasumi/workbuddy-checkin</text>
+</svg>
