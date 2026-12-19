@@ -1,225 +1,141 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""Scheduled-task bootstrap: pull the project zip from WorkBuddy Library.
-
-The task prompt is the ONLY persistent holder of the credential; the user's
-Library node holds a code-only zip (no docs/ images). Runs in a fresh
-sandbox on every scheduled run:
-  1. decode the embedded pair (accessToken + refreshToken) from the prompt
-  2. if this sandbox kept a session newer than the prompt (a write-back
-     failed last time), adopt it and retry the prompt sync
-  3. make sure accessToken is usable (refresh it first when it is about
-     to expire, and write the rotated pair back into the task prompt;
-     the write-back is retried with backoff)
-  4. fetch the code-only project zip from the Library node, unzip into WORK_DIR
-  5. write session.json (0600) from the settled pair
-  6. run checkin.py and propagate its exit code
-
-Environment:
-  WB_TASK_ID        scheduled task id (needed for prompt write-back)
-  WB_LIB_NODE_ID    Library node holding the project zip (normally embedded
-                    in the task prompt by build_prompt.py --publish)
-  WB_LIB_HOST       Library host, default https://www.workbuddy.cn
-  WB_WORK_DIR       working directory, default /root/.workbuddy-checkin
-  WB_EXPECTED_SUB   optional account sub to refuse other accounts
-  WB_SCHEDULER_BASE scheduler base, default http://auth.proxy/codebuddy
-
-ASCII only, standard library only. Exit codes follow checkin.py:
-  0 OK / 2 AUTH / 3 NETWORK / 4 API / 5 CONFIG
+"""Minimal Library bootstrap for the WorkBuddy check-in task (ASCII only).
+Decodes the prompt pair, refreshes it early if needed (writing the rotated pair
+back to the prompt), fetches the code-only zip from the Library node, arms
+session.json and runs checkin.py. Exit codes: 0/2/3/5.
 """
+import base64, hashlib, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request, zipfile
 
-import base64
-import hashlib
-import io
-import json
-import os
-import re
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.request
-import zipfile
-
-# Injected into this copy in memory by build_prompt.py when the task prompt
-# is generated; blank in the repo on disk.
+# Injected in memory by build_prompt.py; blank in the repo on disk.
 EMBEDDED_AUTH_B64 = ""
 EMBEDDED_TASK_ID = ""
 EMBEDDED_LIB_NODE_ID = ""
 LIB_HOST = os.environ.get("WB_LIB_HOST") or "https://www.workbuddy.cn"
-LIB_NODE_ID = (os.environ.get("WB_LIB_NODE_ID")
-               or EMBEDDED_LIB_NODE_ID).strip()
-WORK_DIR = os.environ.get("WB_WORK_DIR") or "/root/.workbuddy-checkin"
-TASK_ID = (os.environ.get("WB_TASK_ID") or EMBEDDED_TASK_ID).strip()
-SCHEDULER_BASE = os.environ.get("WB_SCHEDULER_BASE") or \
-    "http://auth.proxy/codebuddy"
-REFRESH_PATH = "/v2/plugin/auth/token/refresh"
-EXPECTED_SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
+NODE = (os.environ.get("WB_LIB_NODE_ID") or EMBEDDED_LIB_NODE_ID).strip()
+WORK = os.environ.get("WB_WORK_DIR") or "/root/.workbuddy-checkin"
+TASK = (os.environ.get("WB_TASK_ID") or EMBEDDED_TASK_ID).strip()
+SCHED = os.environ.get("WB_SCHEDULER_BASE") or "http://auth.proxy/codebuddy"
+SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
 UA = "WorkBuddy-Checkin/1.8"
-EXIT_AUTH = 2
-EXIT_NETWORK = 3
-EXIT_CONFIG = 5
-SYNC_ATTEMPTS = 3
-SYNC_DELAYS = (3, 8, 20)
-IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp")
+IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp")
 
+def log(m):
+    print(m, flush=True)
 
-def log(msg):
-    print(msg, flush=True)
-
-
-def jwt_claims(token):
+def claims(t):
     try:
-        parts = str(token).split(".")
-        if len(parts) < 2:
-            return None
-        body = parts[1] + "=" * (-len(parts[1]) % 4)
-        return json.loads(base64.urlsafe_b64decode(body).decode("utf-8"))
-    except Exception:  # noqa: BLE001
+        p = str(t).split(".")
+        return json.loads(base64.urlsafe_b64decode(p[1] + "=" * (-len(p[1]) % 4)))
+    except Exception:
         return None
 
-
-def load_embedded():
+def cred():
     try:
-        d = json.loads(base64.b64decode(EMBEDDED_AUTH_B64).decode("utf-8"))
-        a = d.get("auth") or {}
+        a = (json.loads(base64.b64decode(EMBEDDED_AUTH_B64)) or {}).get("auth") or {}
         at = str(a.get("accessToken") or "").strip()
         rt = str(a.get("refreshToken") or "").strip()
-        dom = str(a.get("domain") or "www.workbuddy.cn").strip()
-        if not dom.startswith("http"):
-            dom = "https://" + dom
+        d = str(a.get("domain") or "www.workbuddy.cn").strip()
+        d = d if d.startswith("http") else "https://" + d
         if not at:
             raise ValueError("no accessToken")
-        return at, rt, dom.rstrip("/")
-    except Exception as e:  # noqa: BLE001
+        return at, rt, d.rstrip("/")
+    except Exception as e:
         log("[BOOT] cannot decode prompt credential: %s" % e)
-        sys.exit(EXIT_CONFIG)
+        sys.exit(5)
 
-
-def pick_tokens(obj):
-    found = {}
-    stack = [obj]
-    while stack:
-        cur = stack.pop()
-        if not isinstance(cur, dict):
-            continue
-        for k, v in cur.items():
-            if k in ("accessToken", "access_token") and isinstance(v, str) \
-                    and "." in v and "accessToken" not in found:
-                found["accessToken"] = v
-            elif k in ("refreshToken", "refresh_token") and isinstance(v, str) \
-                    and "." in v and "refreshToken" not in found:
-                found["refreshToken"] = v
+def toks(o):
+    r, st = {}, [o]
+    while st:
+        c = st.pop()
+        for k, v in (c.items() if isinstance(c, dict) else ()):
+            if isinstance(v, str) and "." in v:
+                if k in ("accessToken", "access_token") and "accessToken" not in r:
+                    r["accessToken"] = v
+                elif k in ("refreshToken", "refresh_token") and "refreshToken" not in r:
+                    r["refreshToken"] = v
             elif isinstance(v, dict):
-                stack.append(v)
-    return found
+                st.append(v)
+    return r
 
-
-def refresh_pair(domain, rt):
-    url = domain.rstrip("/") + REFRESH_PATH
-    req = urllib.request.Request(url, data=b"{}", method="POST", headers={
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": UA,
-        "X-Refresh-Token": rt,
-        "X-Auth-Refresh-Source": "plugin",
-    })
+def refresh(dom, rt):
     try:
+        req = urllib.request.Request(
+            dom.rstrip("/") + "/v2/plugin/auth/token/refresh", data=b"{}", method="POST",
+            headers={"Content-Type": "application/json", "Accept": "application/json",
+                     "User-Agent": UA, "X-Refresh-Token": rt,
+                     "X-Auth-Refresh-Source": "plugin"})
         with urllib.request.urlopen(req, timeout=20) as r:
-            raw = r.read().decode("utf-8", "replace")
-        toks = pick_tokens(json.loads(raw))
-        at = str(toks.get("accessToken") or "")
-        rt2 = str(toks.get("refreshToken") or rt)
-        ac = jwt_claims(at)
-        if not at or not isinstance(ac, dict) or \
-                (EXPECTED_SUB and
-                 str(ac.get("sub") or "") != EXPECTED_SUB):
+            t = toks(json.loads(r.read().decode("utf-8", "replace")))
+        at = str(t.get("accessToken") or "")
+        rt2 = str(t.get("refreshToken") or rt)
+        c = claims(at)
+        if not at or not isinstance(c, dict) or (SUB and str(c.get("sub") or "") != SUB):
             log("[BOOT] refresh returned no usable token")
             return None
         return at, rt2
     except urllib.error.HTTPError as e:
         log("[BOOT] refresh HTTP %d" % e.code)
-        return None
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log("[BOOT] refresh network error: %s" % str(e)[:100])
-        return None
+    return None
 
-
-def sync_prompt_once(access, refresh):
-    """One attempt to write the rotated pair into the scheduled task prompt."""
+def sync_once(at, rt):
     try:
-        payload = {"auth": {"accessToken": access, "domain": "www.workbuddy.cn",
-                            "tokenType": "Bearer", "refreshToken": refresh}}
-        enc = base64.b64encode(
-            json.dumps(payload, separators=(",", ":")).encode()).decode()
-        url = "%s/v2/as/scheduler/tasks/%s" % (SCHEDULER_BASE, TASK_ID)
-        hdr = {"Authorization": "Bearer %s" % access,
-               "Accept": "application/json", "User-Agent": UA}
-        req = urllib.request.Request(url, headers=hdr)
-        with urllib.request.urlopen(req, timeout=20) as r:
+        pl = {"auth": {"accessToken": at, "domain": "www.workbuddy.cn",
+                       "tokenType": "Bearer", "refreshToken": rt}}
+        enc = base64.b64encode(json.dumps(pl, separators=(",", ":")).encode()).decode()
+        url = "%s/v2/as/scheduler/tasks/%s" % (SCHED, TASK)
+        hdr = {"Authorization": "Bearer %s" % at, "Accept": "application/json", "User-Agent": UA}
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=20) as r:
             d = json.loads(r.read().decode("utf-8", "replace"))["data"]
         ac = d.get("agentConfig") or {}
-        prompt = ac.get("prompt") or ""
-        cur = re.search(r'EMBEDDED_AUTH_B64 = "([^"]*)"', prompt)
-        if not cur:
+        p = ac.get("prompt") or ""
+        m = re.search(r'EMBEDDED_AUTH_B64 = "([^"]*)"', p)
+        if not m:
             log("[BOOT] prompt not editable; skipped")
             return False
-        if cur.group(1) == enc:
+        if m.group(1) == enc:
             return True
-        new = re.sub(r'EMBEDDED_AUTH_B64 = "[^"]*"',
-                     lambda m: 'EMBEDDED_AUTH_B64 = "%s"' % enc, prompt, 1)
-        new = re.sub(r"(b64_len\s*:\s*)\d+", lambda m: m.group(1) + str(len(enc)), new)
-        new = re.sub(r"(b64_mod4\s*:\s*)\d+", lambda m: m.group(1) + str(len(enc) % 4), new)
+        new = p[:m.start()] + 'EMBEDDED_AUTH_B64 = "%s"' % enc + p[m.end():]
         sha = hashlib.sha256(enc.encode()).hexdigest()
-        new = re.sub(r"(sha256\s*:\s*)[0-9a-f]{64}", lambda m: m.group(1) + sha, new)
-        body = {k: d.get(k) for k in (
-            "name", "frequencyType", "cronExpr", "timezone",
-            "timeoutSec", "retryCount", "retryIntervalSec", "status")}
+        new = re.sub(r"(b64_len\s*:\s*)\d+", lambda x: x.group(1) + str(len(enc)), new)
+        new = re.sub(r"(b64_mod4\s*:\s*)\d+", lambda x: x.group(1) + str(len(enc) % 4), new)
+        new = re.sub(r"(sha256\s*:\s*)[0-9a-f]{64}", lambda x: x.group(1) + sha, new)
+        body = {k: d.get(k) for k in ("name", "frequencyType", "cronExpr", "timezone",
+                                      "timeoutSec", "retryCount", "retryIntervalSec", "status")}
         body["agentConfig"] = dict(ac, prompt=new)
-        req2 = urllib.request.Request(
-            url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-            method="PUT",
+        req = urllib.request.Request(
+            url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="PUT",
             headers=dict(hdr, **{"Content-Type": "application/json; charset=utf-8"}))
-        with urllib.request.urlopen(req2, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=30) as r:
             ok = r.status == 200
-        log("[BOOT] prompt updated with rotated pair" if ok
-            else "[BOOT] prompt update HTTP %d" % r.status)
+        log("[BOOT] prompt updated with rotated pair" if ok else "[BOOT] prompt update HTTP %d" % r.status)
         return ok
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log("[BOOT] prompt sync failed: %s" % str(e)[:120])
         return False
 
-
-def sync_prompt(access, refresh, attempts=None, delays=None):
-    """Retry the prompt write-back with backoff."""
-    if not TASK_ID:
+def sync(at, rt):
+    if not TASK:
         log("[BOOT] no WB_TASK_ID configured; skipping prompt write-back")
         return False
-    attempts = max(1, int(attempts or SYNC_ATTEMPTS))
-    delays = tuple(delays) if delays is not None else SYNC_DELAYS
-    for i in range(1, attempts + 1):
-        if sync_prompt_once(access, refresh):
+    for i in range(1, 4):
+        if sync_once(at, rt):
             if i > 1:
-                log("[BOOT] prompt sync succeeded on attempt %d/%d"
-                    % (i, attempts))
+                log("[BOOT] prompt sync succeeded on attempt %d/3" % i)
             return True
-        if i < attempts:
-            wait = delays[min(i - 1, len(delays) - 1)] if delays else 0
-            log("[BOOT] prompt sync attempt %d/%d failed; retrying in %ds"
-                % (i, attempts, wait))
-            time.sleep(max(0, wait))
-    log("[BOOT] prompt sync gave up after %d attempts" % attempts)
+        if i < 3:
+            w = (3, 8, 20)[i - 1]
+            log("[BOOT] prompt sync attempt %d/3 failed; retrying in %ds" % (i, w))
+            time.sleep(w)
+    log("[BOOT] prompt sync gave up after 3 attempts")
     return False
 
-
-def fetch_zip(access):
-    """Download the code-only project zip from the user's Library node."""
-    body = json.dumps({"nodeId": LIB_NODE_ID}).encode("utf-8")
+def fetch(at):
     req = urllib.request.Request(
         LIB_HOST.rstrip("/") + "/space/api/agent/v1/get-drive-file",
-        data=body, method="POST",
-        headers={"Authorization": "Bearer " + access,
-                 "Content-Type": "application/json",
+        data=json.dumps({"nodeId": NODE}).encode("utf-8"), method="POST",
+        headers={"Authorization": "Bearer " + at, "Content-Type": "application/json",
                  "Accept": "application/json", "User-Agent": UA})
     with urllib.request.urlopen(req, timeout=30) as r:
         out = json.loads(r.read().decode("utf-8", "replace"))
@@ -229,161 +145,109 @@ def fetch_zip(access):
     url = str((out.get("data") or {}).get("downloadUrl") or "").strip()
     if not url:
         raise RuntimeError("library returned no downloadUrl")
-    req2 = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req2, timeout=60) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
         data = r.read()
     if len(data) < 100 or data[:2] != b"PK":
         raise RuntimeError("not a zip (%d bytes)" % len(data))
     return data
 
-
 def extract(data):
-    """Unpack the flat code-only archive; reject paths, dots and images."""
-    if not os.path.isdir(WORK_DIR):
-        os.makedirs(WORK_DIR, mode=0o700, exist_ok=True)
+    os.makedirs(WORK, mode=0o700, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        for info in z.infolist():
-            name = info.filename
-            if not name or "/" in name or "\\" in name or ".." in name \
-                    or name.startswith("."):
+        for i in z.infolist():
+            n = i.filename
+            if not n or "/" in n or "\\" in n or ".." in n or n.startswith(".") \
+                    or n.lower().endswith(IMG):
                 continue
-            if name.lower().endswith(IMAGE_EXT):
-                continue
-            dest = os.path.join(WORK_DIR, name)
-            with z.open(info) as src, open(dest, "wb") as dst:
-                dst.write(src.read())
-    return os.path.join(WORK_DIR, "checkin.py")
+            with z.open(i) as s, open(os.path.join(WORK, n), "wb") as d:
+                d.write(s.read())
+    return os.path.join(WORK, "checkin.py")
 
-
-def read_local_pair():
-    """Return (accessToken, refreshToken, updatedAt) from the sandbox
-    session, or None. Used to detect a write-back that failed last time."""
-    path = os.path.join(WORK_DIR, "session.json")
+def local():
+    fp = os.path.join(WORK, "session.json")
+    if not os.path.isfile(fp):
+        return None
     try:
-        if not os.path.isfile(path):
-            return None
-        with open(path, "r", encoding="ascii") as f:
+        with open(fp, "r", encoding="ascii") as f:
             d = json.load(f)
         at = str(d.get("accessToken") or "").strip()
         rt = str(d.get("refreshToken") or "").strip()
         if at and rt:
             return at, rt, int(d.get("updatedAt") or 0)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log("[BOOT] local session unreadable: %s" % str(e)[:100])
     return None
 
-
-def prefer_local(at, rt):
-    """If the sandbox kept a newer pair than the prompt, adopt it.
-
-    This is the automatic replay path for a write-back that failed on a
-    previous run: the local pair is fresher, so we take it and sync again.
-    """
-    local = read_local_pair()
-    if not local:
-        return at, rt
-    la, lr, _ = local
-    ce = int((jwt_claims(at) or {}).get("exp") or 0)
-    le = int((jwt_claims(la) or {}).get("exp") or 0)
-    if le > ce:
-        log("[BOOT] local session is fresher than the prompt; adopting it"
-            " and re-syncing")
-        sync_prompt(la, lr)
-        return la, lr
+def prefer(at, rt):
+    loc = local()
+    if loc and int((claims(loc[0]) or {}).get("exp") or 0) > int((claims(at) or {}).get("exp") or 0):
+        log("[BOOT] local session is fresher than the prompt; adopting it and re-syncing")
+        sync(loc[0], loc[1])
+        return loc[0], loc[1]
     return at, rt
 
-
-def patch_session(at, rt, domain):
-    """Arm session.json from the pair the prompt/bootstrap settled on."""
-    path = os.path.join(WORK_DIR, "session.json")
-    local = read_local_pair()
-    same = bool(local and local[0] == at and local[1] == rt)
-    # Keep updatedAt only when the pair is unchanged; a fresh pair counts
-    # from now, otherwise checkin.py would immediately refresh again.
-    updated = local[2] if (same and local[2]) else int(time.time())
-    if not updated:
-        updated = int(time.time())
-    ca = jwt_claims(at) or {}
-    payload = {"accessToken": at, "refreshToken": rt,
-               "domain": domain.replace("https://", ""),
-               "updatedAt": updated,
-               "exp": int(ca.get("exp") or 0)}
-    tmp = path + ".tmp.%d" % os.getpid()
+def arm(at, rt, dom):
+    fp = os.path.join(WORK, "session.json")
+    loc = local()
+    same = bool(loc and loc[0] == at and loc[1] == rt)
+    upd = loc[2] if (same and loc[2]) else int(time.time())
+    pl = {"accessToken": at, "refreshToken": rt, "domain": dom.replace("https://", ""),
+          "updatedAt": upd, "exp": int((claims(at) or {}).get("exp") or 0)}
+    tmp = fp + ".tmp.%d" % os.getpid()
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="ascii") as f:
-        json.dump(payload, f)
-    os.replace(tmp, path)
-    os.chmod(path, 0o600)
-    return at
-
+        json.dump(pl, f)
+    os.replace(tmp, fp)
+    os.chmod(fp, 0o600)
 
 def main():
     log("=" * 58)
-    log("WorkBuddy check-in bootstrap (Library)  %s"
-        % time.strftime("%Y-%m-%d %H:%M:%S"))
+    log("WorkBuddy check-in bootstrap (Library)  %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
     log("=" * 58)
-    at, rt, domain = load_embedded()
-
-    # ---- replay a prompt write-back that failed on an earlier run ---------
-    at, rt = prefer_local(at, rt)
-
-    # ---- make sure the access token is usable before the download ------
-    ac = jwt_claims(at) or {}
-    exp = int(ac.get("exp") or 0)
+    at, rt, dom = cred()
+    at, rt = prefer(at, rt)
+    exp = int((claims(at) or {}).get("exp") or 0)
     if rt and (exp == 0 or exp - time.time() < 3600):
-        rc = jwt_claims(rt) or {}
-        if int(rc.get("exp") or 0) > time.time():
+        if int((claims(rt) or {}).get("exp") or 0) > time.time():
             log("[BOOT] access token near/after expiry -> refreshing first")
-            got = refresh_pair(domain, rt)
+            got = refresh(dom, rt)
             if got:
                 at, rt = got
-                ac = jwt_claims(at) or {}
+                ac = claims(at) or {}
                 log("[BOOT] refreshed, new expiry %s"
-                    % time.strftime("%Y-%m-%d %H:%M",
-                                    time.localtime(int(ac.get("exp") or 0))))
-                sync_prompt(at, rt)
-
-    # ---- download the project archive from the user's Library ------------
-    if not LIB_NODE_ID:
+                    % time.strftime("%Y-%m-%d %H:%M", time.localtime(int(ac.get("exp") or 0))))
+                sync(at, rt)
+    if not NODE:
         log("[BOOT] no Library node id in this prompt")
         log("[BOOT] rebuild the prompt with --publish (see README)")
-        return EXIT_CONFIG
+        return 5
     log("[BOOT] fetching project archive from Library ...")
     try:
-        data = fetch_zip(at)
+        data = fetch(at)
     except urllib.error.HTTPError as e:
-        code = EXIT_AUTH if e.code in (401, 403) else EXIT_NETWORK
         log("[BOOT] download failed: HTTP %d" % e.code)
-        return code
-    except Exception as e:  # noqa: BLE001
+        return 2 if e.code in (401, 403) else 3
+    except Exception as e:
         log("[BOOT] download failed: %s" % str(e)[:140])
-        return EXIT_NETWORK
-
+        return 3
     try:
         script = extract(data)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log("[BOOT] unzip failed: %s" % str(e)[:140])
-        return EXIT_NETWORK
-    log("[BOOT] archive %d bytes from Library unpacked -> %s"
-        % (len(data), WORK_DIR))
-
-    kept_at = patch_session(at, rt, domain)
-    log("[BOOT] session armed with %s...%s" % (kept_at[:4], kept_at[-4:]))
+        return 3
+    log("[BOOT] archive %d bytes from Library unpacked -> %s" % (len(data), WORK))
+    arm(at, rt, dom)
+    log("[BOOT] session armed with %s...%s" % (at[:4], at[-4:]))
     log("")
-
-    # ---- hand over to checkin.py -----------------------------------------
     env = dict(os.environ)
-    env["WB_SESSION_FILE"] = os.path.join(WORK_DIR, "session.json")
-    rc = subprocess.call([sys.executable, script] + sys.argv[1:],
-                         cwd=WORK_DIR, env=env)
-    return rc
-
+    env["WB_SESSION_FILE"] = os.path.join(WORK, "session.json")
+    return subprocess.call([sys.executable, script] + sys.argv[1:], cwd=WORK, env=env)
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except SystemExit:
         raise
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         log("[BOOT] unexpected error: %s" % str(exc)[:160])
-        sys.exit(EXIT_NETWORK)
+        sys.exit(3)
