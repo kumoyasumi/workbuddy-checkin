@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440" role="img" aria-label="WorkBuddy 自动签到 三步部署">
+  <defs>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="chipG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-15%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+    <filter id="shadowBig" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#0f2557" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect x="0" y="0" width="1080" height="1440" fill="#f4f7fc"/>
+  <rect x="0" y="0" width="1080" height="332" fill="url(#head)"/>
+  <g fill="none" stroke="#93c5fd" stroke-opacity="0.16" stroke-width="2">
+    <circle cx="1010" cy="60" r="180"/>
+    <circle cx="1010" cy="60" r="120"/>
+    <circle cx="70" cy="320" r="140"/>
+  </g>
+
+  <!-- header -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <rect x="80" y="74" width="330" height="60" rx="30" fill="url(#chipG)" stroke="#93c5fd" stroke-opacity="0.5"/>
+    <text x="110" y="114" font-size="27" fill="#dbeafe" letter-spacing="2">3 STEPS · 一次部署</text>
+
+    <text x="78" y="242" font-size="80" font-weight="800" fill="#ffffff" letter-spacing="2">三步，跑起来</text>
+    <text x="80" y="306" font-size="33" fill="#bfdbfe">部署一次，之后每天 05:00 自动签到</text>
+  </g>
+
+  <!-- ===== step 1 ===== -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <g filter="url(#shadow)"><rect x="72" y="360" width="936" height="258" rx="28" fill="#ffffff"/></g>
+    <rect x="72" y="360" width="14" height="258" rx="7" fill="#1d4ed8"/>
+    <circle cx="152" cy="422" r="40" fill="#dbeafe"/>
+    <text x="152" y="435" text-anchor="middle" font-size="33" font-weight="800" fill="#1d4ed8">01</text>
+    <text x="222" y="434" font-size="38" font-weight="700" fill="#0f172a">取代码</text>
+
+    <rect x="222" y="454" width="750" height="128" rx="16" fill="#0f172a"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17.5" fill="#e2e8f0">
+      <text x="242" y="500"><tspan fill="#60a5fa">$</tspan> git clone https://github.com/kumoyasumi/workbuddy-checkin.git \</text>
+      <text x="274" y="546">~/.workbuddy-checkin &amp;&amp; cd ~/.workbuddy-checkin</text>
+    </g>
+  </g>
+
+  <!-- gap arrow -->
+  <path d="M 528 626 L 540 640 L 552 626 Z" fill="#93c5fd"/>
+
+  <!-- ===== step 2 ===== -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <g filter="url(#shadow)"><rect x="72" y="646" width="936" height="288" rx="28" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/></g>
+    <rect x="72" y="646" width="14" height="288" rx="7" fill="#2563eb"/>
+    <circle cx="152" cy="704" r="40" fill="#bfdbfe"/>
+    <text x="152" y="717" text-anchor="middle" font-size="33" font-weight="800" fill="#1d4ed8">02</text>
+    <text x="222" y="716" font-size="38" font-weight="700" fill="#1d4ed8">短信登录，生成会话</text>
+
+    <rect x="222" y="738" width="750" height="164" rx="16" fill="#0f172a"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="21" fill="#e2e8f0">
+      <text x="246" y="784"><tspan fill="#60a5fa">$</tspan> python3 wb_login.py send   &lt;手机号&gt;</text>
+      <text x="246" y="830"><tspan fill="#60a5fa">$</tspan> python3 wb_login.py verify &lt;手机号&gt; &lt;验证码&gt;</text>
+      <text x="246" y="876"><tspan fill="#60a5fa">$</tspan> python3 wb_login.py status</text>
+    </g>
+  </g>
+
+  <path d="M 528 940 L 540 954 L 552 940 Z" fill="#93c5fd"/>
+
+  <!-- ===== step 3 ===== -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <g filter="url(#shadow)"><rect x="72" y="962" width="936" height="300" rx="28" fill="#ffffff"/></g>
+    <rect x="72" y="962" width="14" height="300" rx="7" fill="#0f766e"/>
+    <circle cx="152" cy="1020" r="40" fill="#ccfbf1"/>
+    <text x="152" y="1033" text-anchor="middle" font-size="33" font-weight="800" fill="#0f766e">03</text>
+    <text x="222" y="1032" font-size="38" font-weight="700" fill="#0f172a">生成任务提示词</text>
+
+    <rect x="222" y="1054" width="750" height="126" rx="16" fill="#0f172a"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#e2e8f0">
+      <text x="246" y="1100"><tspan fill="#60a5fa">$</tspan> WB_TASK_ID=&lt;任务ID&gt; python3 build_prompt.py \</text>
+      <text x="288" y="1146">~/.workbuddy-checkin/session.json /tmp/task-prompt.txt</text>
+    </g>
+    <text x="224" y="1226" font-size="26" fill="#475569">把生成的 prompt <tspan font-weight="700" fill="#0f172a">全文</tspan>填进自动化任务，调度设为每天 05:00</text>
+  </g>
+
+  <!-- tip -->
+  <g font-family="-apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif">
+    <rect x="72" y="1286" width="936" height="60" rx="30" fill="#ecfdf5" stroke="#86efac" stroke-width="2"/>
+    <circle cx="116" cy="1316" r="11" fill="#22c55e"/>
+    <text x="146" y="1326" font-size="22" fill="#065f46">首次手动触发一次，看到 CHECKIN_SUCCESS / ALREADY_CHECKED_IN 即成功</text>
+  </g>
+
+  <!-- footer -->
+  <text x="540" y="1402" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" fill="#64748b">github.com/kumoyasumi/workbuddy-checkin</text>
+</svg>

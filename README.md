@@ -61,7 +61,7 @@ WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json 
 | `wb_login.py` | 短信登录工具：`send` 要验证码、`verify` 换令牌、`status` 查看会话 |
 | `build_prompt.py` | 生成任务提示词（注入令牌、任务 ID 与指纹） |
 | `task-prompt-template.txt` | 任务提示词模板（不含任何密钥） |
-| `docs/*.svg` | README 用的流程图（可删，不参与运行） |
+| `docs/` | README 用图（`banner.svg`、`flow.svg`）与小红书竖版分享图 `docs/xiaohongshu/`（可删，不参与运行） |
 
 全部为标准库实现，脚本纯 ASCII（`README.md` 除外）。
 
