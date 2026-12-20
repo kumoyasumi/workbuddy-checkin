@@ -45,6 +45,8 @@ WB_TASK_ID=<task-id> python3 build_prompt.py ~/.workbuddy-checkin/session.json /
 
 Paste the **entire** `/tmp/task-prompt.txt` into the WorkBuddy automation task prompt and schedule it daily at 05:00 (or any fixed time). The first `--publish` creates a `workbuddy_checkin_public.zip` node in your Library and caches its id in `lib_node.txt` next to the session file; later runs of the same command overwrite that node in place. After the first manual run, check that `[RESULT]` is `CHECKIN_SUCCESS` or `ALREADY_CHECKED_IN`.
 
+> The embedded token is split into short quoted chunks (76 chars per line, joined implicitly by Python), so the prompt has no multi-thousand-character single line. Keep the line breaks when writing or pasting it - long single lines can drift in a UI; the sha256 fingerprint in the prompt catches any corruption before execution.
+
 > The task id is visible in the WorkBuddy automation UI. It is optional for check-in itself; without it the rotated token cannot be written back to the prompt. Set `WB_EXPECTED_SUB` to pin check-in to one account.
 
 ## Files

@@ -37,7 +37,7 @@ SESSION_FILE = os.environ.get("WB_SESSION_FILE",
 DOMAIN = "www.workbuddy.cn"
 # Optional: refuse tokens that belong to another account (JWT "sub" claim).
 EXPECTED_SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
-USER_AGENT = "WorkBuddy-Session/1.8"
+USER_AGENT = "WorkBuddy-Session/1.9"
 TIMEOUT_SEC = 20
 
 

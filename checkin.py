@@ -55,7 +55,7 @@ TRAVEL_CLAIM_PATH = "/activity/growth/buddy/travel/claim"
 TRAVEL_ENABLE = os.environ.get("WB_TRAVEL", "1") != "0"
 TRAVEL_MAX_ROUNDS = 4
 
-USER_AGENT = "WorkBuddy-Checkin/1.8 (ascii-only)"
+USER_AGENT = "WorkBuddy-Checkin/1.9 (ascii-only)"
 TIMEOUT_SEC = 20
 MAX_RETRY = 3
 
@@ -284,6 +284,19 @@ def refresh_session(domain, refresh):
     return at, rt
 
 
+# --- Prompt credential block ------------------------------------------------
+# EMBEDDED_AUTH_B64 is stored as short quoted chunks joined implicitly by
+# Python (one 76-char chunk per line) so the prompt has no super-long line
+# that could drift when written through a UI. The single-line legacy form is
+# still accepted when reading/updating.
+AUTH_RE = r'EMBEDDED_AUTH_B64 = (?:\((?:\s*"[^"]*")+\s*\)|"[^"]*")'
+
+
+def wrap_b64(enc):
+    return "(\n" + "".join('    "%s"\n' % enc[i:i + 76]
+                           for i in range(0, len(enc), 76)) + ")"
+
+
 def sync_task_prompt(access, refresh):
     """Persist the rotated pair into the scheduled task's own prompt.
 
@@ -310,16 +323,15 @@ def sync_task_prompt(access, refresh):
             d = json.loads(r.read().decode("utf-8", "replace"))["data"]
         ac = d.get("agentConfig") or {}
         prompt = ac.get("prompt") or ""
-        if 'EMBEDDED_AUTH_B64 = "' not in prompt:
+        m = re.search(AUTH_RE, prompt)
+        if not m:
             log("[SYNC] task prompt not editable; skipped")
             return False
-        cur = re.search(r'EMBEDDED_AUTH_B64 = "([^"]*)"', prompt)
-        if cur and cur.group(1) == enc:
+        if "".join(re.findall(r'"([^"]*)"', m.group(0))) == enc:
             log("[SYNC] task prompt already carries this pair")
             return True
-        new = re.sub(r'EMBEDDED_AUTH_B64 = "[^"]*"',
-                     lambda m: 'EMBEDDED_AUTH_B64 = "%s"' % enc,
-                     prompt, count=1)
+        new = prompt[:m.start()] + "EMBEDDED_AUTH_B64 = " + wrap_b64(enc) \
+            + prompt[m.end():]
         new = re.sub(r"(b64_len\s*:\s*)\d+",
                      lambda m: m.group(1) + str(len(enc)), new)
         new = re.sub(r"(b64_mod4\s*:\s*)\d+",

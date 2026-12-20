@@ -8,6 +8,11 @@ The script is 100% ASCII by design (no Chinese characters at all), so any encodi
 layer must preserve it byte-for-byte. Do not reformat, re-indent, translate, or
 paraphrase anything.
 
+The embedded credential is deliberately split into many short quoted chunks
+(one per line, 76 chars each). Write EVERY line exactly as shown and never join
+them into one long line - a multi-thousand-character single line drifts when it
+is copied or written through a UI.
+
 <<<BOOTSTRAP>>>
 __BOOTSTRAP_BODY__
 <<<END_BOOTSTRAP>>>
@@ -21,8 +26,8 @@ src = open('/tmp/wb_bootstrap.py','rb').read()
 print('bytes:', len(src))
 print('non_ascii:', sum(1 for b in src if b > 127))
 import re, hashlib
-m = re.search(rb'EMBEDDED_AUTH_B64 = \"([^\"]*)\"', src)
-enc = m.group(1)
+m = re.search(rb'EMBEDDED_AUTH_B64 = \((.*?)\)', src, re.S)
+enc = b''.join(re.findall(rb'\"([^\"]*)\"', m.group(1)))
 print('b64_len:', len(enc))
 print('b64_mod4:', len(enc) % 4)
 print('sha256:', hashlib.sha256(enc).hexdigest())

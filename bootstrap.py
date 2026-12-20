@@ -16,8 +16,16 @@ WORK = os.environ.get("WB_WORK_DIR") or "/root/.workbuddy-checkin"
 TASK = (os.environ.get("WB_TASK_ID") or EMBEDDED_TASK_ID).strip()
 SCHED = os.environ.get("WB_SCHEDULER_BASE") or "http://auth.proxy/codebuddy"
 SUB = os.environ.get("WB_EXPECTED_SUB", "").strip()
-UA = "WorkBuddy-Checkin/1.8"
+UA = "WorkBuddy-Checkin/1.9"
 IMG = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp")
+# The embedded credential is wrapped into short quoted lines (76 chars each)
+# so no single line in the prompt is thousands of chars long (long lines get
+# drifted when the prompt is written through a UI). Both forms are accepted.
+AUTH_RE = r'EMBEDDED_AUTH_B64 = (?:\((?:\s*"[^"]*")+\s*\)|"[^"]*")'
+
+def wrap(enc):
+    return "(\n" + "".join('    "%s"\n' % enc[i:i + 76]
+                           for i in range(0, len(enc), 76)) + ")"
 
 def log(m):
     print(m, flush=True)
@@ -90,13 +98,13 @@ def sync_once(at, rt):
             d = json.loads(r.read().decode("utf-8", "replace"))["data"]
         ac = d.get("agentConfig") or {}
         p = ac.get("prompt") or ""
-        m = re.search(r'EMBEDDED_AUTH_B64 = "([^"]*)"', p)
+        m = re.search(AUTH_RE, p)
         if not m:
             log("[BOOT] prompt not editable; skipped")
             return False
-        if m.group(1) == enc:
+        if "".join(re.findall(r'"([^"]*)"', m.group(0))) == enc:
             return True
-        new = p[:m.start()] + 'EMBEDDED_AUTH_B64 = "%s"' % enc + p[m.end():]
+        new = p[:m.start()] + "EMBEDDED_AUTH_B64 = " + wrap(enc) + p[m.end():]
         sha = hashlib.sha256(enc.encode()).hexdigest()
         new = re.sub(r"(b64_len\s*:\s*)\d+", lambda x: x.group(1) + str(len(enc)), new)
         new = re.sub(r"(b64_mod4\s*:\s*)\d+", lambda x: x.group(1) + str(len(enc) % 4), new)

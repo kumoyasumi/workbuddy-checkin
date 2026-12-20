@@ -36,6 +36,17 @@ BOOTSTRAP = os.path.join(HERE, "bootstrap.py")
 TEMPLATE = os.path.join(HERE, "task-prompt-template.txt")
 PROMPT = os.path.join(HERE, "task-prompt.txt")
 
+# EMBEDDED_AUTH_B64 is rendered as short quoted chunks (76 chars per line)
+# joined implicitly by Python, so the prompt has no single multi-thousand-char
+# line that can drift when it is written through a UI. Reading accepts the
+# legacy single-line form too.
+AUTH_RE = r'EMBEDDED_AUTH_B64 = (?:\((?:\s*"[^"]*")+\s*\)|"[^"]*")'
+
+
+def wrap_b64(enc):
+    return "(\n" + "".join('    "%s"\n' % enc[i:i + 76]
+                           for i in range(0, len(enc), 76)) + ")"
+
 
 def die(msg):
     print("[BUILD] FAIL: %s" % msg)
@@ -146,15 +157,13 @@ def main():
 
     # --- embed the token block into bootstrap in MEMORY only ---------------
     boot = open(BOOTSTRAP, "r", encoding="ascii", errors="strict").read()
-    mb = re.search(r'EMBEDDED_AUTH_B64 = "([^"]*)"', boot)
+    mb = re.search(AUTH_RE, boot)
     if not mb:
         die("could not locate EMBEDDED_AUTH_B64 in bootstrap.py")
-    if mb.group(1):
+    if "".join(re.findall(r'"([^"]*)"', mb.group(0))):
         die("bootstrap.py on disk still carries a credential - blank it")
-    boot, n = re.subn(r'EMBEDDED_AUTH_B64 = "[^"]*"',
-                      lambda m: 'EMBEDDED_AUTH_B64 = "%s"' % enc, boot, count=1)
-    if n != 1:
-        die("could not inject credential into bootstrap copy")
+    boot = boot[:mb.start()] + "EMBEDDED_AUTH_B64 = " + wrap_b64(enc) \
+        + boot[mb.end():]
     task_id = os.environ.get("WB_TASK_ID", "").strip()
     mt = re.search(r'EMBEDDED_TASK_ID = "([^"]*)"', boot)
     if not mt:

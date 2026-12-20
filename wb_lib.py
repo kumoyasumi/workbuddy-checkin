@@ -26,7 +26,7 @@ LIB_NODE_ID = os.environ.get("WB_LIB_NODE_ID") or ""
 LIB_FILE_NAME = "workbuddy_checkin_public.zip"
 LIB_TITLE = "workbuddy_checkin_public"
 LIB_TIMEOUT = 45
-LIB_UA = "WorkBuddy-Checkin/1.8"
+LIB_UA = "WorkBuddy-Checkin/1.9"
 
 # files packed into the archive (code only, NEVER any credential, no images)
 PROJECT_FILES = (

@@ -50,6 +50,8 @@ WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json 
 
 把 `/tmp/task-prompt.txt` 的**全文**填进 WorkBuddy 自动化任务的提示词，调度设为每天 05:00（或其他固定时间）即可。首次 `--publish` 会在资料库新建一个 `workbuddy_checkin_public.zip` 节点，并把节点 id 记在同目录的 `lib_node.txt`；以后改完代码再跑同一条命令会原地覆盖该节点，不会重复创建。
 
+> 提示词里的令牌按每行 76 字符折成多行短块（Python 隐式字符串拼接），整份提示词没有超长单行。写入或粘贴时请保持多行原样，不要合并成一行——超长单行在界面写入时容易出现字符漂移；提示词里的 sha256 指纹会在执行前拦截任何损坏。
+
 > 任务 ID：在 WorkBuddy 自动化任务里能看到。不填也能签到，只是令牌续期后无法自动写回提示词；想绑定到特定账号可再设置 `WB_EXPECTED_SUB`（见环境变量）。
 
 首次部署后建议手动触发一次，确认输出里的 `[RESULT]` 为 `CHECKIN_SUCCESS` 或 `ALREADY_CHECKED_IN`。
@@ -73,7 +75,7 @@ WB_TASK_ID=<任务ID> python3 build_prompt.py ~/.workbuddy-checkin/session.json 
 
 | 位置 | 令牌 | 说明 |
 |---|---|---|
-| 任务提示词（调度服务端） | **是** | 唯一持久副本：内嵌在提示词里的 bootstrap 常量 `EMBEDDED_AUTH_B64`，另附三个令牌指纹 |
+| 任务提示词（调度服务端） | **是** | 唯一持久副本：内嵌在提示词里的 bootstrap 常量 `EMBEDDED_AUTH_B64`（76 字符一行折成多行），另附三个令牌指纹 |
 | GitHub 仓库 | 否 | 仅代码；`bootstrap.py` 的 `EMBEDDED_AUTH_B64` 在源码中为空 |
 | 沙箱 `WORK_DIR/session.json` | 是（运行时） | bootstrap 写入，0600；沙箱空盘时自动重建 |
 | 本机 `~/.workbuddy-checkin/session.json` | 是（构建输入） | `wb_login.py` 产出，`build_prompt.py` 读取；已 gitignore |
